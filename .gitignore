@@ -1,0 +1,8 @@
+*.log
+*.err
+__pycache__/
+*.json.bak*
+wz_cache.json
+mll_settings.json
+.env
+*.db
