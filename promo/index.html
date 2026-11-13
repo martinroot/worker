@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Worker.Skin — заказы с бирж в одной ленте, исполнители Hermes</title>
+  <meta name="description" content="Worker.Skin: единая лента заказов с Workzilla, Insolvo, FL.ru и Kwork, статусы по фильтрам, шаблоны исполнителей Hermes и автопостановка в работу.">
+  <link rel="stylesheet" href="bootstrap-6.0.0-alpha.1.min.css">
+  <style>
+    :root { --bs-body-bg: #0b1020; --bs-body-color: #e7eefc; }
+    .hero { padding: 4.5rem 0 3rem; background: radial-gradient(1200px 400px at 50% -10%, #1b2a52 0%, #0b1020 70%); }
+    .card-dark { background: #111a30; border: 1px solid #223; border-radius: 1rem; }
+    .badge-soft { background: #1b2a52; color: #7fa7e0; border: 1px solid #223; }
+    .stat b { font-size: 1.6rem; color: #3ddc97; }
+    .module-icon { font-size: 1.8rem; }
+    .navbar-brand, h1, h2 { font-weight: 800; letter-spacing: .3px; }
+    footer { border-top: 1px solid #223; padding: 2rem 0; color: #7a8494; }
+  </style>
+</head>
+<body>
+
+<nav class="navbar navbar-expand-lg navbar-dark">
+  <div class="container">
+    <a class="navbar-brand" href="#">Worker<span style="color:#3ddc97">.Skin</span></a>
+    <div class="ms-auto d-none d-md-flex gap-3">
+      <a class="nav-link" href="#search">Лента заказов</a>
+      <a class="nav-link" href="#chat">Общение</a>
+      <a class="nav-link" href="#agents">Исполнители</a>
+      <a class="nav-link" href="#execute">Выполнение</a>
+    </div>
+    <a class="btn btn-success btn-sm ms-3" href="http://195.63.128.99:8080/portal/">Открыть портал</a>
+  </div>
+</nav>
+
+<header class="hero text-center">
+  <div class="container">
+    <div class="d-inline-flex gap-2 mb-3">
+      <span class="badge badge-soft">Workzilla</span>
+      <span class="badge badge-soft">Insolvo</span>
+      <span class="badge badge-soft">FL.ru</span>
+      <span class="badge badge-soft">Kwork</span>
+      <span class="badge badge-soft">Песочница</span>
+    </div>
+    <h1 class="display-5 mb-3">Заказы с бирж — в одной ленте.<br>Исполнители Hermes — в работе.</h1>
+    <p class="lead text-secondary mx-auto" style="max-width: 640px">
+      Коннекторы собирают заказы с бирж в единую базу, портал показывает статусы по фильтрам,
+      а последовательный цикл сам ведёт: поиск → общение → выполнение.
+    </p>
+  </div>
+</header>
+
+<section class="container py-4">
+  <div class="row text-center g-3">
+    <div class="col-6 col-md-3"><div class="stat"><b id="statNew">—</b><div class="text-secondary small">новых заказов в ленте</div></div></div>
+    <div class="col-6 col-md-3"><div class="stat"><b id="statActive">—</b><div class="text-secondary small">в работе</div></div></div>
+    <div class="col-6 col-md-3"><div class="stat"><b id="statWaiting">—</b><div class="text-secondary small">ждут клиента</div></div></div>
+    <div class="col-6 col-md-3"><div class="stat"><b id="statSources">5</b><div class="text-secondary small">бирж-коннекторов</div></div></div>
+  </div>
+</section>
+
+<main class="container pb-5">
+
+  <div class="row g-4 mb-5" id="search">
+    <div class="col-md-6">
+      <div class="card-dark h-100 p-4">
+        <div class="module-icon mb-2">🔎</div>
+        <h2 class="h4">Модуль поиска заказов</h2>
+        <p class="text-secondary">Коннекторы раз в минуту снимают ленты бирж и складывают заказы в единую базу — с ценой, описанием и ссылкой на биржу. Никаких дубликатов: номер заказа — идемпотентный хеш.</p>
+        <ul class="text-secondary small mb-0">
+          <li>фильтры по статусу: новые / в работе / ждём / сдано</li>
+          <li>галочками включаем биржи, на которых работаем</li>
+          <li>демо-песочница для отладки процесса</li>
+        </ul>
+      </div>
+    </div>
+    <div class="col-md-6" id="chat">
+      <div class="card-dark h-100 p-4">
+        <div class="module-icon mb-2">💬</div>
+        <h2 class="h4">Модуль общения</h2>
+        <p class="text-secondary">Диалоги с заказчиками — по расписанию раз в 5 минут, когда есть непрочитанные. Система никогда не ведёт параллельные разговоры: одно состояние за раз, каждое переключение — в журнале с триггером.</p>
+        <ul class="text-secondary small mb-0">
+          <li>видимые вкладки Chrome — ты видишь всё вживую</li>
+          <li>уточняющие вопросы вместо слепой работы</li>
+          <li>отказ — честный исход, если входных материалов нет</li>
+        </ul>
+      </div>
+    </div>
+    <div class="col-md-6" id="agents">
+      <div class="card-dark h-100 p-4">
+        <div class="module-icon mb-2">🧠</div>
+        <h2 class="h4">Шаблоны исполнителей Hermes</h2>
+        <p class="text-secondary">Каждый тип работ — свой агент с системным промптом, входными данными и разрешёнными инструментами: copywriter, developer, seo-site-text. Шаблон назначается на заказ одним кликом.</p>
+        <ul class="text-secondary small mb-0">
+          <li>артефакты агента — файлы в workspace сессии</li>
+          <li>результат подтверждается до отправки заказчику</li>
+        </ul>
+      </div>
+    </div>
+    <div class="col-md-6" id="execute">
+      <div class="card-dark h-100 p-4">
+        <div class="module-icon mb-2">⚙️</div>
+        <h2 class="h4">Выполнение заказов</h2>
+        <p class="text-secondary">Режим исполнения держит ровно один заказ: его чат, его ТЗ, его файлы. Сдача — через форму биржи, со скрином подтверждения. Полная последовательная видимость каждого шага в логе.</p>
+        <ul class="text-secondary small mb-0">
+          <li>статусы: new → active → waiting → done → closed</li>
+          <li>сбои и блокировки — отдельными фильтрами</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="card-dark p-4 text-center">
+    <h2 class="h4 mb-2">Портал уже работает</h2>
+    <p class="text-secondary mb-3">Лента заказов обновляется каждые 30 секунд. Зайди и посмотри живые статусы.</p>
+    <a class="btn btn-success" href="http://195.63.128.99:8080/portal/">Открыть мониторинг</a>
+  </div>
+
+</main>
+
+<footer class="text-center">
+  <div class="container">Worker.Skin · JobLock automation · <a href="http://195.63.128.99:8080/portal/" class="text-decoration-none">portal</a></div>
+</footer>
+
+<script>
+// Живая статистика с портала (если доступна)
+fetch("http://195.63.128.99:8080/portal/api/unified-orders")
+  .then(r => r.json())
+  .then(d => {
+    const k = d.kanon || {};
+    document.getElementById("statNew").textContent = k.new ?? "—";
+    document.getElementById("statActive").textContent = k.active ?? "—";
+    document.getElementById("statWaiting").textContent = k.waiting ?? "—";
+  })
+  .catch(() => {});
+</script>
+</body>
+</html>
