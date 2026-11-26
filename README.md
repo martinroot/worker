@@ -1,5 +1,12 @@
 # JobLock / Worker
 
+> **Repository policy:** every fix to the portal, connectors, browser scripts,
+> docs or skills is committed to this repo (`martinroot/worker`, branch `main`)
+> in the same turn it is made. The live directories
+> `C:\sites\joblock\portal` and `C:\Users\Administrator\browser-automation`
+> are working copies; **this repository is the source of truth**. See
+> `docs/CONTRIBUTING.md`.
+
 **JobLock** is a freelance-automation platform: it collects job feeds from multiple
 freelance exchanges into one standardized order base, tracks their statuses, and
 drives a single sequential work cycle — search, client chat, execution.

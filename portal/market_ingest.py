@@ -49,6 +49,20 @@ def install_ingest(app, db, now, parser_guard) -> None:
                     external = str(k.get("external_id") or k.get("id") or "").strip()[:191]
                     if not source or not external:
                         continue
+                    attachments=k.get("attachments") or k.get("attach") or []
+                    try:
+                        cur.execute("SELECT raw_json FROM market_projects WHERE source=%s AND external_id=%s LIMIT 1",(source,external))
+                        previous=cur.fetchone()
+                        if not attachments and previous:
+                            previous_raw=json.loads(previous.get("raw_json") or "{}") if isinstance(previous.get("raw_json"),str) else (previous.get("raw_json") or {})
+                            attachments=previous_raw.get("attachments") or []
+                    except Exception:
+                        pass
+                    raw_card=dict(k);raw_card["attachments"]=attachments
+                    description=str(k.get("description") or "")
+                    if attachments and "📎" not in description:
+                        description=(description+"\\n\\nВложения:\\n"+"\\n".join(
+                            "📎 %s — %s" % (a.get("name") or "файл",a.get("url") or "") for a in attachments)).strip()
                     вердикт = k.get("analysis") or {"verdict": "yes", "summary": "песочница"}
                     cur.execute(
                         "INSERT INTO market_projects "
@@ -57,19 +71,20 @@ def install_ingest(app, db, now, parser_guard) -> None:
                         " analysis_json, parser_updated_at) "
                         "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'new','',%s,%s,NOW()) "
                         "ON DUPLICATE KEY UPDATE "
-                        "  title=VALUES(title), description=VALUES(description), "
-                        "  price=VALUES(price), source_status=VALUES(source_status), "
+                        "  title=VALUES(title), description=VALUES(description), project_url=VALUES(project_url), "
+                        "  client=VALUES(client), currency=VALUES(currency), price=VALUES(price), "
+                        "  source_status=VALUES(source_status), raw_json=VALUES(raw_json), "
                         "  analysis_json=VALUES(analysis_json), parser_updated_at=NOW()",
                         (
                             source, external,
                             str(k.get("title") or "")[:500],
-                            str(k.get("description") or ""),
+                            description[:6000],
                             str(k.get("url") or k.get("project_url") or "")[:700],
                             str(k.get("client") or "")[:191],
                             float(k.get("price") or 0),
                             str(k.get("currency") or "RUB")[:12],
                             str(k.get("source_status") or "open")[:64],
-                            json.dumps(k, ensure_ascii=False),
+                            json.dumps(raw_card, ensure_ascii=False),
                             json.dumps(вердикт, ensure_ascii=False),
                         ),
                     )

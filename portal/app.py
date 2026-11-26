@@ -9,11 +9,14 @@ JobLock Portal — туду-дашборд и точка входа агентс
 from __future__ import annotations
 import os, json, datetime, asyncio, time
 import uvicorn
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Body
 from fastapi.responses import HTMLResponse, JSONResponse
 import pymysql
-
-DB = dict(host='127.0.0.1', user='pma', password=os.environ.get("JOBLOCK_DB_PASSWORD", ""),
+import mll2
+import mll2_page
+import mll_reply
+import reply_test_page
+DB = dict(host='127.0.0.1', user='pma', password=os.environ.get('JOBLOCK_DB_PASSWORD', ''),
           database='joblock', charset='utf8mb4', cursorclass=pymysql.cursors.DictCursor)
 PORT = 8701
 
@@ -31,6 +34,20 @@ app = FastAPI(title="JobLock Portal", docs_url=None, redoc_url=None)
 async def _журнал_ошибок(request, call_next):
     try:
         ответ = await call_next(request)
+        # Единая тема для ВСЕХ страниц — локальные стили не должны делить
+        # портал на светлую/тёмную темы. Инъекция только в HTML-ответы.
+        if getattr(ответ, 'headers', {}).get('content-type', '').startswith('text/html'):
+            import portal_theme
+            chunks = []
+            async for chunk in ответ.body_iterator:
+                if isinstance(chunk, (bytes, bytearray)):
+                    chunks.append(chunk)
+            body = b''.join(chunks)
+            from starlette.responses import HTMLResponse as _HTML
+            headers = {k: v for k, v in ответ.headers.items()
+                       if k.lower() not in ('content-length', 'content-type')}
+            new = portal_theme.inject(body.decode('utf-8', errors='replace'))
+            ответ = _HTML(new, status_code=ответ.status_code, headers=headers)
         return ответ
     except Exception:
         import traceback as _tb
@@ -69,10 +86,10 @@ def now():
 
 
 @app.get('/')
-def index():
+def index(request: Request):
     """Лента заказов (единая база market_projects) — основной экран."""
     import orders_page
-    return HTMLResponse(orders_page.страница())
+    return orders_page.orders_page(request)
 
 
 @app.get('/templates')
@@ -80,6 +97,19 @@ def templates_catalog_page():
     """Каталог шаблонов Jobsy — самостоятельная страница."""
     import templates_page
     return HTMLResponse(templates_page.page())
+
+
+@app.get('/skills')
+def skills_page(request: Request):
+    """Автономная внешняя база скиллов с группировкой по тегам."""
+    import skills_page as ui
+    return ui.page(request)
+
+
+@app.get('/skills/api/get')
+def skills_api_get(request: Request):
+    import skills_page as ui
+    return ui.api_get(request)
 
 
 @app.get('/execution')
@@ -899,7 +929,9 @@ async def _последовательный_цикл():
 
 @app.on_event("startup")
 async def _цикл_актуализации():
-    """Фоновый цикл: раз в 3 минуты актуализирует статусы по бирже."""
+    """ПРИОСТАНОВЛЕН (тест поиска): bun-спавны на каждый заказ моргали вкладками.
+    Запуск вручную: python refresh_all.py"""
+    return  # отключено — вкладки важнее живых цен на этапе теста
     async def _крутить():
         while True:
             await asyncio.sleep(REFRESH_INTERVAL_S)
@@ -918,6 +950,276 @@ async def _авто_цикл_MML():
             except Exception:
                 pass
     asyncio.create_task(_крутить())
+
+
+
+def _ascii_console_text(text) -> str:
+    """Avoid UnicodeEncodeError in Scheduled Task consoles using legacy code pages."""
+    return str(text).encode("ascii", "backslashreplace").decode("ascii")
+
+
+def _mll1_sleep_seconds(result: dict, interval_min: int) -> int:
+    """Drain pass1 batches without interval delays; sleep only after an empty queue."""
+    try:
+        processed=int(result.get("оценено") or 0)
+    except (TypeError,ValueError):
+        processed=0
+    # Было: max(1, interval)*60. Теперь пустая очередь проверяется каждые 10 с —
+    # иначе свежая публикация ждёт до минуты только из-за сна цикла.
+    return 0 if processed > 0 else min(10, max(1, int(interval_min or 1)) * 60)
+
+
+@app.on_event("startup")
+async def _mll_цикл():
+    """MLL-фильтр: пакетная оценка новых заказов по расписанию из настроек."""
+    import threading
+
+    def _крутить():
+        import time as _t
+        import mll_filter
+        while True:
+            try:
+                м = mll_filter.настройки()
+                r = mll_filter.прогон()
+                if r.get("оценено"):
+                    print(_ascii_console_text("mll pass1: evaluated %s, junk %s" % (
+                        r["оценено"], r["junk"])), flush=True)
+                else:
+                    _t.sleep(_mll1_sleep_seconds(r, int(м.get("интервал_мин") or 15)))
+            except Exception as _e:
+                try:
+                    mll_filter.лог_запись({"тип": "ошибка_цикла", "error": _ascii_console_text(_e)[:200]})
+                except Exception:
+                    pass
+                _t.sleep(120)
+
+    threading.Thread(target=_крутить, daemon=True, name="mll-filter").start()
+
+@app.on_event("startup")
+async def _mll2_цикл():
+    """Фоновый проход 2: оценивает white list пакетами до исчерпания,
+    затем спит интервал (настройка mll2, по умолчанию 5 мин)."""
+    import threading, time as _t
+
+    def _крутить():
+        while True:
+            try:
+                r = mll2.прогон()
+                if r.get("оценено"):
+                    print("mll2: scored %s ready %s cost $%s" % (
+                        r["оценено"], r.get("ready"), r.get("cost_usd")))
+                    continue  # есть ещё white — не спим, сливаем очередь
+            except Exception as e:
+                print(_ascii_console_text("mll2 loop error: %s" % e), flush=True)
+            _t.sleep(min(10, int(mll2.настройки().get("интервал", 5)) * 60))
+
+    threading.Thread(target=_крутить, daemon=True, name="mll2-pass2").start()
+
+@app.on_event("startup")
+def _детали_цикл():
+    """Этап 2: полное ТЗ + файлы только для white/ready (после блэклиста).
+
+    Парсер (этап 1) больше не открывает страницы заказов — иначе биржа видит
+    десятки переходов в минуту на «отзывы за деньги» и грозит баном.
+    """
+    import threading
+    import time as _t
+    import enrich_details
+
+    def _крутить():
+        _t.sleep(40)  # даём порталу и коннекторам подняться
+        while True:
+            try:
+                r = enrich_details.sweep()
+                if r.get("enriched"):
+                    print("details: enriched %s, attachments %s" % (
+                        r["enriched"], r["attachments"]))
+                # Досылка файлов тем заказам, чья карточка ушла раньше деталей.
+                rf = enrich_details.sweep_ready_files()
+                if rf.get("sent"):
+                    print("files: sent %s" % rf["sent"])
+            except Exception as e:
+                print("details loop error: %s" % str(e)[:180], flush=True)
+            _t.sleep(10)  # было 60: детали должны поспеть за publications в 60-секундное окно
+
+    threading.Thread(target=_крутить, daemon=True, name="order-details").start()
+
+
+
+
+@app.get('/mll')
+async def mll2_str():
+    return HTMLResponse(mll2_page.страница())
+
+
+@app.get('/reply-test')
+async def reply_test_str():
+    return HTMLResponse(reply_test_page.страница())
+
+
+@app.post('/api/reply-test/run')
+async def reply_test_run(body: dict = Body(...)):
+    model = str(body.get('model') or '').strip()
+    prompt = str(body.get('prompt') or '').strip()
+    task = str(body.get('task') or '').strip()
+    if not task or not prompt:
+        return JSONResponse({"ok": False, "error": "Нужны задание и промпт"}, status_code=400)
+    try:
+        return JSONResponse(mll_reply.generate_reply_with(
+            task, model=model, prompt=prompt))
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": str(e)[:400]}, status_code=400)
+
+
+@app.post('/api/reply-test/fix-prompt')
+async def reply_test_fix_prompt(body: dict = Body(...)):
+    import prompt_fixer
+    prompt = str(body.get('prompt') or '').strip()
+    notes = str(body.get('notes') or '').strip()
+    model = str(body.get('model') or '').strip()
+    if not prompt or not notes:
+        return JSONResponse({"ok": False, "error": "Нужны промпт и замечания"}, status_code=400)
+    try:
+        return JSONResponse(prompt_fixer.fix_prompt(prompt, notes, model))
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": str(e)[:400]}, status_code=400)
+
+
+@app.post('/api/mll2/db/reset')
+async def db_reset_funnel(body: dict = Body(...)):
+    """Полная очистка воронки с JSON-бэкапом. Без доп. проверок."""
+    import db_reset
+    try:
+        result = db_reset.reset_funnel()
+        return JSONResponse(result)
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": str(e)[:400]}, status_code=500)
+
+
+@app.get('/api/mll2/score-settings')
+async def mll2_get_score_prompt():
+    return JSONResponse({"ok": True, "prompt": mll2.score_prompt()})
+
+
+@app.post('/api/mll2/score-settings')
+async def mll2_post_score_prompt(body: dict = Body(...)):
+    prompt = str(body.get('prompt') or '').strip()
+    if len(prompt) < 30:
+        return JSONResponse({"ok": False, "error": "Промпт слишком короткий"}, status_code=400)
+    try:
+        return JSONResponse(mll2.сохранить_оценку_промпт(prompt))
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": str(e)[:300]}, status_code=400)
+
+
+@app.get('/api/mll2/settings')
+async def mll2_get_settings():
+    return JSONResponse({"настройки": mll2.настройки()})
+
+
+@app.post('/api/mll2/settings')
+async def mll2_post_settings(body: dict = Body(...)):
+    try:
+        return JSONResponse({"ok": True, "настройки": mll2.сохранить_настройки(body)})
+    except ValueError as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
+
+
+@app.get('/api/mll2/reply-settings')
+async def mll2_get_reply_settings():
+    reply = mll_reply.settings()
+    return JSONResponse({"ok": True, "prompt": reply["prompt"], "model": reply["model"]})
+
+
+@app.post('/api/mll2/reply-settings')
+async def mll2_post_reply_settings(body: dict = Body(...)):
+    try:
+        prompt = mll_reply.save_prompt(body.get("prompt"))
+        return JSONResponse({"ok": True, "prompt": prompt})
+    except ValueError as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
+
+
+@app.post('/api/mll2/run')
+async def mll2_run():
+    try:
+        r = await asyncio.to_thread(mll2.прогон)
+        return JSONResponse(r)
+    except Exception as e:
+        log.exception("mll2 run")
+        return JSONResponse({"ok": False, "ошибка": str(e)}, status_code=500)
+
+
+@app.get('/api/mll2/results')
+async def mll2_results():
+    return JSONResponse({"results": mll2.результаты()})
+
+
+@app.get('/api/mll2/log')
+async def mll2_log():
+    return JSONResponse({"log": mll2.читать_лог()})
+
+@app.on_event("startup")
+def _tg_бот_цикл():
+    """Командный бот (presets/use/orders/order/send) - long polling."""
+    import threading
+    import tg_bot
+
+    def _крутить():
+        try:
+            tg_bot.цикл()
+        except Exception as _e:
+            print("tg bot fatal:", str(_e)[:200])
+
+    threading.Thread(target=_крутить, daemon=True, name="tg-bot").start()
+
+
+@app.on_event("startup")
+def _автотемы_цикл():
+    """Фоновое автосоздание топиков — только по флагу JOBLOCK_AUTO_TOPICS.
+
+    По умолчанию ВЫКЛЮЧЕНО (владелец, 18.11): топики создаёт бот по команде,
+    пока не появится подтверждение заказов. Флаг оставлен как рубильник.
+    """
+    import os
+    import threading
+    import time
+    import auto_topic
+
+    if not auto_topic.enabled():
+        print("auto-topic: disabled (JOBLOCK_AUTO_TOPICS not set)")
+        return
+
+    def _крутить():
+        time.sleep(45)
+        while True:
+            try:
+                auto_topic.sweep_ready_orders()
+            except Exception as _e:
+                print("auto-topic error:", str(_e)[:200])
+            time.sleep(300)
+
+    threading.Thread(target=_крутить, daemon=True, name="auto-topic").start()
+
+
+@app.get('/api/echo-headers')
+async def echo_headers(request: Request):
+    return JSONResponse({'h': {k.lower(): v for k, v in request.headers.items()}})
+
+@app.get('/api/markets')
+def api_markets():
+    """Единый интерфейс бирж: активные площадки и одинаковый поток оформления."""
+    import marketplace_adapter as ma
+    return {
+        "active": ma.active_markets(),
+        "flow": ma.flow_steps(),
+        "markets": [
+            {"id": s, "name": ma.marketplace_name(s),
+             "project_url": ma.unify({"source": s, "external_id": "0"})["url"],
+             "apply_url": ma.unify({"source": s, "external_id": "0"})["apply_url"]}
+            for s in ma.active_markets()
+        ],
+    }
 
 
 @app.get('/api/orders')
@@ -1119,8 +1421,16 @@ async def ingest_card(req: Request):
         'price': b.get('price'),
         'client': b.get('client', ''),
         'url': b.get('url') or b.get('project_url') or '',
+        'attachments': b.get('attachments') or [],
+        'currency': b.get('currency') or 'RUB',
         'slug': b.get('agent') or b.get('slug', ''),  # можно явно задать агента
     }
+    for key in ('category','budget_text','deadline','experience','timezone','posted',
+                'visibility','replies','views','tags','skills','location','requirements','customer_profile'):
+        if key in b:
+            card[key]=b[key]
+    if b.get('customer_activity') in {'reviewing_prices'}:
+        card['customer_activity'] = b['customer_activity']
     r = ING.ingest(card)
     return JSONResponse(r)
 
@@ -1289,8 +1599,9 @@ try:
     import collector_page
     collector_page.install(app)
 
-    import sandbox_page
-    sandbox_page.install(app)
+    # Песочница убрана: её заменил раздел «Профили» (/profiles).
+    # import sandbox_page
+    # sandbox_page.install(app)
 
     import settings_page
     settings_page.install(app)
@@ -1343,6 +1654,13 @@ try:
     print("orders_page: /orders")
 except Exception as _op_error:
     print(f"orders_page: не подключён — {_op_error}")
+
+# Профили-шаблоны: MD / скиллы / агенты / портфолио / заказы / итерации.
+try:
+    import profiles_page
+    profiles_page.install(app, db, now)
+except Exception as _pp_error:
+    print(f"profiles_page: не подключён — {_pp_error}")
 
 # Реестр агентов-исполнителей: биржа, фильтры, нагрузка.
 try:

@@ -27,6 +27,25 @@ BID_MODE = (os.environ.get("FABRA_BID_MODE") or "test").strip().lower()
 if BID_MODE not in ("off", "test", "live"):
     BID_MODE = "test"
 
+
+def effective_mode() -> str:
+    """Действующий глобальный предохранитель, прочитанный в рантайме.
+
+    17.11: владелец выставил Live у Workzilla в UI, а BID_MODE остался
+    `test`, потому что брался из env один раз при импорте. Настройка портала
+    теперь главнее env, поэтому переключение работает без рестарта.
+    """
+    try:
+        import response_settings
+        return response_settings.global_mode()
+    except Exception:
+        return BID_MODE
+
+
+def current_mode() -> str:
+    """Алиас для вызывающих: то же значение, что показывается в UI."""
+    return effective_mode()
+
 # app/db/now передаёт app.py при импорте: bids.py сам ничего не знает про портал,
 # иначе получился бы циклический импорт.
 app = None
@@ -120,6 +139,12 @@ def _bid_init() -> None:
 
 def _project_url(source: str, external_id: str) -> str:
     """Ссылка на задание. Для песочницы — её собственный маршрут."""
+    if source == "profi_ru":
+        task_id = str(external_id).removeprefix("PR-")
+        return f"https://profi.ru/backoffice/n.php?o={task_id}" if task_id.isdigit() else ""
+    if source == "freelance_ru":
+        task_id = str(external_id).removeprefix("FR-")
+        return f"https://freelance.ru/task/view/{task_id}"
     if source == "workzilla":
         return f"https://client.work-zilla.com/freelancer/{external_id}"
     if source == "kwork":

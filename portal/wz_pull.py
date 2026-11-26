@@ -38,6 +38,15 @@ def режим_и_фокус() -> tuple[str, str]:
         return "", ""
 
 
+def режим_разрешает_опрос(режим: str, фокус: str, wid: str) -> bool:
+    """Do not let the background status poller compete with the response tab."""
+    if режим == "respond":
+        return False
+    if режим == "execute":
+        return bool(фокус) and str(wid) == str(фокус)
+    return режим in {"search", "chat", "submit"}
+
+
 def активные() -> list[tuple[str, str]]:
     """[(number, workzilla_id)]: id берём из number, а для хеш-номеров — из target."""
     with sqlite3.connect(f"file:{REGISTRY}?mode=ro", uri=True) as con:
@@ -108,10 +117,14 @@ def _вернуть_фокус_порталу() -> None:
 def цикл(интервал: int) -> None:
     while True:
         режим, фокус = режим_и_фокус()
+        if режим == "respond":
+            печать("режим отклика Workzilla — статусные опросы на паузе")
+            time.sleep(min(max(int(интервал), 1), 10))
+            continue
         пары = активные()
         режим_печать = "все активные"
         if режим == "execute" and фокус:
-            только = [(n, w) for n, w in пары if w == фокус]
+            только = [(n, w) for n, w in пары if режим_разрешает_опрос(режим, фокус, w)]
             пары = только
             режим_печать = f"execute — только фокус {фокус}"
         elif режим == "execute":
@@ -119,10 +132,17 @@ def цикл(интервал: int) -> None:
             режим_печать = "execute — фокус не задан, опрос пропущен"
         кэш = прочитать_кэш()
         for number, wid in пары:
-            кэш[wid] = опросить(wid)
+            текущий_режим, текущий_фокус = режим_и_фокус()
+            if not режим_разрешает_опрос(текущий_режим, текущий_фокус, wid):
+                break
+            результат = опросить(wid)
+            текущий_режим, текущий_фокус = режим_и_фокус()
+            if not режим_разрешает_опрос(текущий_режим, текущий_фокус, wid):
+                break
+            кэш[wid] = результат
             CACHE.write_text(json.dumps(кэш, ensure_ascii=False, indent=1),
                              encoding="utf-8")
-            _вернуть_фокус_порталу()   # Chrome не мигает на каждой вкладке
+            _вернуть_фокус_порталу()
             time.sleep(2)
         печать(f"{datetime.datetime.now():%H:%M:%S} {режим_печать} | опрошено "
                f"{len(пары)}, в кэше {len(кэш)}")

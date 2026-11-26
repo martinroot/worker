@@ -38,6 +38,7 @@ ORDER_STATUS_LABELS = {
     "blocked": "Нужна помощь",
     "done": "Завершено",
     "failed": "Ошибка",
+    "dispatched": "Отклик отправлен",
 }
 
 

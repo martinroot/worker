@@ -6,3 +6,11 @@ wz_cache.json
 mll_settings.json
 .env
 *.db
+backups/
+*.jsonl
+*.png
+.tmp*
+failed_accounts_creds.txt
+px_*.txt
+px*.json
+new-proxies.json

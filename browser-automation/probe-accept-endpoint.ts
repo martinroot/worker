@@ -1,0 +1,11 @@
+import { attachToVisible } from "./browser.ts";
+const ctx = await attachToVisible();
+const page = await ctx.newPage();
+const seen = new Set<string>();
+page.on("request", r => { const u = r.url(); if (u.includes("/api/order/")) seen.add(u.split("?")[0]); });
+page.on("response", r => { const u = r.url(); if (u.includes("/api/order/")) seen.add(u.split("?")[0]); });
+await page.goto("https://client.work-zilla.com/freelancer/22573089?from=detail", { waitUntil: "domcontentloaded", timeout: 60000 });
+await page.waitForTimeout(8000);
+console.log(JSON.stringify({url:page.url(), endpoints:[...seen].sort()}, null, 1));
+await page.close().catch(()=>{});
+process.exit(0);

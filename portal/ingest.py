@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 import re, json
+from urllib.parse import urlsplit
 import engine as E
 
 
@@ -147,34 +148,90 @@ def ingest(card: dict) -> dict:
     return {'ok': True, 'number': number, 'agent': slug, 'new': inserted}
 
 
+def _sanitize_attachments(source: str, attachments) -> list[dict]:
+    """Drop FL's fixed chrome icons while preserving project files and local paths."""
+    result=[]
+    for item in attachments or []:
+        if not isinstance(item,dict):
+            continue
+        if str(source).lower()=="fl":
+            try:
+                url=urlsplit(str(item.get('url') or ''))
+                if url.hostname and url.hostname.lower()=="st.fl.ru" and url.path.lower().startswith('/images/'):
+                    continue
+            except Exception:
+                pass
+        result.append(item)
+    return result
+
+
 def _записать_в_проекты(card: dict, number: str, agent, вердикт: str = 'yes') -> None:
     """Дублирует карточку в market_projects — источник очереди откликов."""
     try:
         c = E.db()
         with c.cursor() as cur:
+            raw_card = dict(card)
+            raw_card['attachments'] = raw_card.get('attachments') or raw_card.get('attach') or []
+            source = (card.get('source') or 'manual').lower()
+            external_id = str(card.get('external_id') or card.get('id') or '')[:191]
+            cur.execute("SELECT raw_json FROM market_projects WHERE source=%s AND external_id=%s LIMIT 1",(source,external_id))
+            previous = cur.fetchone()
+            previous_raw = {}
+            if previous:
+                try:
+                    previous_raw=json.loads(previous.get('raw_json') or '{}') if isinstance(previous.get('raw_json'),str) else (previous.get('raw_json') or {})
+                    if not isinstance(previous_raw, dict):
+                        previous_raw={}
+                except Exception:
+                    previous_raw={}
+            if not raw_card['attachments']:
+                raw_card['attachments']=previous_raw.get('attachments') or []
+            import customer_store
+            incoming_profile=customer_store.normalize_customer_profile(source,card.get('customer_profile'))
+            previous_profile=customer_store.normalize_customer_profile(source,previous_raw.get('customer_profile'))
+            customer_profile=incoming_profile or previous_profile
+            if customer_profile:
+                raw_card['customer_profile']=customer_profile
+            else:
+                raw_card.pop('customer_profile',None)
+            raw_card['attachments'] = _sanitize_attachments(source, raw_card['attachments'])
+            # вложения: имена+ссылки в конец описания — видит оценщик и карточки
+            прик = raw_card.get('attachments') or []
+            оп = card.get('description') or ''
+            if прик:
+                строки = "\n".join("📎 %s — %s" % (a.get('name') or 'файл', a.get('url') or '') for a in прик)
+                оп = (оп + "\n\nВложения:\n" + строки).strip()
+
             cur.execute(
                 "INSERT INTO market_projects "
                 "(source, external_id, title, description, project_url, client, price, currency, "
                 " source_status, status, status_note, raw_json, analysis_json, agent_slug, "
                 " order_number, parser_updated_at) "
-                "VALUES (%s,%s,%s,%s,%s,%s,%s,'RUB','open','new',%s,%s,%s,%s,%s,NOW()) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'open','new',%s,%s,%s,%s,%s,NOW()) "
                 "ON DUPLICATE KEY UPDATE "
                 "  title=VALUES(title), description=VALUES(description), price=VALUES(price), "
+                "  project_url=VALUES(project_url), client=VALUES(client), currency=VALUES(currency),raw_json=VALUES(raw_json), "
                 "  source_status=VALUES(source_status), agent_slug=VALUES(agent_slug), "
                 "  order_number=VALUES(order_number), parser_updated_at=NOW()",
-                ((card.get('source') or 'manual').lower(),
-                 str(card.get('external_id') or card.get('id') or '')[:191],
+                (source,
+                 external_id,
                  str(card.get('title') or '')[:500],
-                 str(card.get('description') or ''),
+                 (оп or '')[:6000],
                  str(card.get('url') or '')[:700],
                  str(card.get('client') or '')[:191],
                  float(card.get('price') or 0),
+                 str(card.get('currency') or 'RUB')[:12],
                  'ждёт назначения агента' if not agent else '',
-                 json.dumps(card, ensure_ascii=False, default=str),
+                 json.dumps(raw_card, ensure_ascii=False, default=str),
                  json.dumps({'verdict': 'yes', 'summary': 'принято парсером'}, ensure_ascii=False),
                  (agent or {}).get('slug') or '',
                  number))
         c.commit()
         c.close()
+        if customer_profile:
+            try:
+                customer_store.store_for_project(source, external_id, customer_profile)
+            except Exception as customer_error:
+                print('  (customer profile association failed: %s)' % type(customer_error).__name__)
     except Exception as e:
         print('  (market_projects не обновился: %s)' % e)

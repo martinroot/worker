@@ -44,6 +44,9 @@ from __future__ import annotations
     "failed": "failed",
     "blocked": "blocked",
     "paid": "closed",
+    "dispatched": "waiting",
+    "dublicate": "closed",
+    "duplicate": "closed",
 }
 # Маппинг статусов реестра отзывов (flow.state) в канон.
 FLOW_В_КАНОН = {

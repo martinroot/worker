@@ -143,6 +143,39 @@ def record_outcome(agent_code, kind: str, note: str = ''):
     c2.close()
 
 
+def run_tile_estimate(number: str, od: dict, st: dict, d: Path) -> dict:
+    """Execute the tile estimator with deterministic arithmetic, no LLM guesses."""
+    import tile_estimate as T
+
+    result = T.calculate((od.get('description') or '') + ' ' + (od.get('title') or ''))
+    if not result.get('ok'):
+        question = result.get('question') or 'Пришлите размеры поверхности и плитки с единицами измерения.'
+        missing = result.get('missing') or ['размеры поверхности и плитки']
+        E.save_state(d, {**st, 'status': 'needinfo', 'need_missing': missing,
+                         'clarify_question': question,
+                         'error': 'для проверенного расчёта не хватает исходных размеров'})
+        report_task(number, od.get('title') or number, 'needinfo', st.get('progress', 0),
+                    od.get('slug', ''), note=f'уточнить: {question[:120]}')
+        record_outcome(od.get('agent') or '', 'need', 'tile-estimate: нужны точные размеры')
+        return E.get_state(d)
+
+    final = result['report']
+    out_file = d / 'out' / 'tile-estimate.txt'
+    out_file.write_text(final, encoding='utf-8')
+    history = list(st.get('history') or [])
+    history.append({'step': 1, 'act': 'точный расчёт и раскладка', 'output': final[:4000]})
+    done = {**st, 'status': 'done', 'progress': 100, 'step': 1, 'steps': 1,
+            'history': history, 'final': final[:8000], 'quality': 'pass',
+            'quality_note': 'расчёты выполнены детерминированным модулем'}
+    E.save_state(d, done)
+    E.update_orders_status(number, 'done')
+    report_task(number, od.get('title') or number, 'done', 100, od.get('slug', ''))
+    E.log_line(d, type='tile-estimate', status='done', out_file=str(out_file),
+               tiles=result['tile_count'], with_waste=result['needed_with_waste'])
+    record_outcome(od.get('agent') or '', 'ok', 'tile-estimate: расчёт проверен')
+    return E.get_state(d)
+
+
 def run_order(number: str, dry=False) -> dict:
     """Прогоняет заказ через его пейплайн. dry=True: только 1 шаг, для дебага."""
     d = E.order_dir(number)
@@ -209,6 +242,9 @@ def run_order(number: str, dry=False) -> dict:
                     od.get('slug', ''), note=f'уточнить: {вопрос[:120]}')
         record_outcome(od.get('agent') or '', 'need', 'need-info: ' + ', '.join(verdict.get('missing') or [])[:300])
         return E.get_state(d)
+
+    if od.get('slug') == 'tile-estimate':
+        return run_tile_estimate(number, od, st, d)
 
     # ── PROBE: на первых заказах агента строим план под КОНКРЕТНУЮ задачу,
     #    а не гоняем шаблон. Так выявляются реальные шаги и человеческий фактор.
