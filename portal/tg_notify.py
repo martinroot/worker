@@ -490,14 +490,72 @@ def _пометить_файлы_отправленными(order_id) -> None:
         print("tg_notify: could not mark files sent:", str(exc)[:120])
 
 
-def доставить_файлы(стр, чат=None, токен=None) -> dict:
-    """Отправляет файлы заказа в чат ОДИН раз, независимо от карточки.
+def _pass2_из_строки(стр) -> dict:
+    """Достать pass2 из analysis_json — для повторной публикации при поздних файлах."""
+    try:
+        data = json.loads(str((стр or {}).get("analysis_json") or "{}"))
+        p = data.get("pass2")
+        return dict(p) if isinstance(p, dict) else {}
+    except Exception:
+        return {}
 
-    18.11: файлы отправлялись только внутри `послать_ready()` — в момент
-    готовности заказа. Но этап 2 (детали + файлы) часто завершается ПОЗЖЕ,
-    карточка к тому моменту уже в чате, и файл не досылался никогда.
-    Теперь это отдельный идемпотентный шаг: его зовёт и цикл этапа 2,
-    и повторный проход по готовым заказам.
+
+def _отправить_файлы_под_карточкой(стр, чат, токен) -> dict:
+    """Только медиа, но уже после отправленной карточки. Вызывать не напрямую."""
+    items = _вложения(стр)
+    if not items:
+        return {"ok": True, "sent": 0, "failed": 0, "total": 0, "skipped": False}
+    captioned = []
+    for item in items:
+        prepared = dict(item)
+        prepared["caption"] = _подпись_файла(стр, item)
+        captioned.append(prepared)
+    if not any((i.get("path") or "") for i in captioned):
+        return {"ok": True, "sent": 0, "failed": 0, "total": 0,
+                "skipped": False, "url_only": len(captioned)}
+    sent_result = послать_вложения(стр, чат, токен, items_override=captioned)
+    ok = int(sent_result.get("sent") or 0)
+    total = int(sent_result.get("total") or 0)
+    order_id = (стр or {}).get("id")
+    if ok and order_id is not None:
+        try:
+            _записать_файлы(order_id, sent=ok, total=total)
+        except Exception:
+            pass
+    return {"ok": True, "sent": ok, "failed": int(sent_result.get("failed") or 0),
+            "total": total, "skipped": False,
+            "url_only": sent_result.get("url_only", 0)}
+
+
+def опубликовать_с_файлами(стр, pass2=None, *, чат=None, токен=None, keyboard=None) -> bool:
+    """Сначала карточка заказа, СРАЗУ после неё — файлы с подписью заказа.
+
+    Это единственный разрешённый путь публикации материалов в чат.
+    """
+    if чат is None or токен is None:
+        токен_из_конфига, чат_из_конфига = _конфиг()
+        токен = токен or токен_из_конфига
+        чат = чат or чат_из_конфига
+    if not чат:
+        return False
+    payload = {"chat_id": чат, "text": текст_заказа(стр, pass2 or {}),
+               "parse_mode": "HTML", "disable_web_page_preview": True}
+    if keyboard is None:
+        keyboard = клавиатура_отклика(стр)
+    if keyboard:
+        payload["reply_markup"] = keyboard
+    if not _api("sendMessage", payload):
+        return False
+    _отправить_файлы_под_карточкой(стр, чат, токен)
+    return True
+
+
+def доставить_файлы(стр, чат=None, токен=None) -> dict:
+    """Поздние файлы: НЕ отдельная отправка, а перепубликация заказа + файлы.
+
+    Если карточка ещё не публиковалась (pass2.notified отсутствует), файлы
+    не уходят — их возьмёт с собой `послать_ready()`. Если файлы уже ушли,
+    ничего не повторяем.
     """
     if чат is None or токен is None:
         токен_из_конфига, чат_из_конфига = _конфиг()
@@ -505,43 +563,30 @@ def доставить_файлы(стр, чат=None, токен=None) -> dict:
         чат = чат or чат_из_конфига
 
     items = _вложения(стр)
-    order_id = стр.get("id")
     if not items:
         return {"ok": True, "sent": 0, "failed": 0, "total": 0, "skipped": False}
-
-    # Каждый файл подписываем ЗАКАЗОМ, иначе в чате повисают безымянные
-    # вложения и непонятно, к чему они относятся.
-    captioned = []
-    for item in items:
-        prepared = dict(item)
-        prepared["caption"] = _подпись_файла(стр, item)
-        captioned.append(prepared)
-
-    # Файлы без сохранённого пути отправить нельзя — это не «готово».
-    downloadable = [i for i in captioned if (i.get("path") or "")]
-    if not downloadable:
-        return {"ok": True, "sent": 0, "failed": 0, "total": 0,
-                "skipped": False, "url_only": len(captioned)}
-
+    order_id = стр.get("id")
     try:
         if order_id is not None and _файлы_отправлены(order_id):
             return {"ok": True, "sent": 0, "failed": 0, "total": 0, "skipped": True}
     except Exception:
-        pass  # нет колонки/БД — отправляем как раньше, без отметки
+        pass
 
-    sent_result = послать_вложения(стр, чат, токен, items_override=captioned)
-    ok = int(sent_result.get("sent") or 0)
-    failed = int(sent_result.get("failed") or 0)
-    total = int(sent_result.get("total") or 0)
-    # Отметку и счётчик ставим ТОЛЬКО при фактической отправке.
-    if ok and order_id is not None:
-        try:
-            _записать_файлы(order_id, sent=ok, total=total)
-        except Exception:
-            pass
-    return {"ok": True, "sent": ok, "failed": failed,
-            "total": total, "skipped": False,
-            "url_only": sent_result.get("url_only", 0)}
+    pass2 = _pass2_из_строки(стр)
+    if not pass2.get("notified"):
+        # Карточка ещё не вышла — файлы подождут её в послать_ready().
+        return {"ok": True, "sent": 0, "failed": 0, "total": 0, "skipped": True,
+                "reason": "card_not_published"}
+
+    ok = опубликовать_с_файлами(стр, pass2, чат=чат, токен=токен)
+    if not ok:
+        return {"ok": False, "sent": 0, "failed": len(items), "total": len(items),
+                "skipped": False, "reason": "card_resend_failed"}
+
+    # Файлы уже отправлены внутри опубликовать_с_файлами().
+    local = [i for i in items if (i.get("path") or "") and os.path.isfile(str(i["path"]))]
+    return {"ok": True, "sent": len(local), "failed": 0, "total": len(local),
+            "skipped": False, "republished": True}
 
 
 def _подпись_файла(стр, item) -> str:
@@ -574,12 +619,5 @@ def послать_ready(стр, pass2):
                     keyboard = None
         except Exception as exc:
             print("tg_notify: response draft prepare failed:", type(exc).__name__)
-    payload={"chat_id": чат, "text": текст_заказа(стр, shown_pass2),
-             "parse_mode": "HTML", "disable_web_page_preview": True}
-    if keyboard:
-        payload["reply_markup"]=keyboard
-    ок = _api("sendMessage", payload)
-    if not ок:
-        return False
-    послать_вложения(стр,чат,токен)
-    return True
+    return опубликовать_с_файлами(стр, shown_pass2,
+                                keyboard=keyboard if keyboard is not None else {})

@@ -223,9 +223,9 @@ let attached: Browser | null = null;
 export async function attachToVisible(port = 9222): Promise<BrowserContext> {
   if (!attached?.isConnected()) {
     try {
-      attached = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { slowMo: 150 });
-    } catch {
-      throw new Error(`Порт ${port} молчит — окно не открыто. Запустите: bun serve.ts`);
+      attached = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 60_000 });
+    } catch (e) {
+      throw new Error(`Порт ${port} молчит — окно не открыто. Запустите: bun serve.ts (${String(e).slice(0, 300)})`);
     }
   }
   // У персистентного профиля контекст ровно один — он же и есть профиль.
