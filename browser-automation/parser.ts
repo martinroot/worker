@@ -170,14 +170,23 @@ const обновить_wz_ajax = async (page: Page): Promise<any[]> => {
     (r) => r.url().includes("/api/order/v6/list/open") && r.request().method() === "GET",
     { timeout: 12_000 },
   ).then((r) => r.text()).catch(() => "");
-  const клик = await page.evaluate(() => {
-    const a = [...document.querySelectorAll("a")].find(
-      (e) => (e.textContent || "").trim() === "Новые",
-    );
-    if (!a) return false;
-    a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-    return true;
-  }).catch(() => false);
+  let клик = false;
+  // 2026-12-02: Workzilla перестала отвечать на синтетический
+  // dispatchEvent(MouseEvent) на ссылке «Новые». Настоящий pointer-click
+  // Playwright по-прежнему поднимает XHR /api/order/v6/list/open.
+  try {
+    await page.locator("a", { hasText: /^Новые$/ }).first().click({ timeout: 8_000 });
+    клик = true;
+  } catch {
+    клик = await page.evaluate(() => {
+      const a = [...document.querySelectorAll("a")].find(
+        (e) => (e.textContent || "").trim() === "Новые",
+      );
+      if (!a) return false;
+      a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      return true;
+    }).catch(() => false);
+  }
   if (!клик) return [];
   const raw = await жду;
   if (!raw || raw.length < 1000) return [];

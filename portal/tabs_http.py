@@ -33,12 +33,21 @@ def закрыть(id_: str) -> bool:
         return False
 
 
+def _локальная_лента(url: str) -> bool:
+    """Корневая лента портала — рабочий экран владельца, не мусорная вкладка."""
+    p = urlsplit(url or "")
+    return ((p.hostname or "") in {"127.0.0.1", "localhost"}
+            and str(p.port or "") in {"8701", "8080"}
+            and (p.path or "/") in {"/", "/orders"})
+
+
 def разбор() -> dict:
     """{оставить: [...url], лишние: [...]} по текущим вкладкам."""
     оставить, лишние = [], []
     for p in вкладки():
         url = p.get("url") or ""
         if any(r in url for r in РАЗРЕШЁННЫЕ_РОЛИ) or any(d in url for d in РАЗРЕШЁННЫЕ_ДОМЕНЫ) \
+           or _локальная_лента(url) \
            or url in ("about:blank", "chrome://newtab/", "chrome://new-tab-page/"):
             оставить.append(url)
         else:
