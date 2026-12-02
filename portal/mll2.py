@@ -661,6 +661,22 @@ def прогон(модель: str = None) -> dict:
             по_id[внеш], внеш, int(м["min_score"]), r["model"], source=стр.get("source"),
             description=str(стр.get("description") or стр.get("title") or ""),
         )
+        # Owner profile: Yandex Maps reviews from our own account pool is the
+        # core business. The model keeps flagging it as "nakрутка"; override
+        # deterministically so the Telegram feed actually gets these orders.
+        try:
+            import mll_filter
+            if mll_filter.только_яндекс_отзыв({
+                "title": стр.get("title"), "description": стр.get("description")
+            }):
+                pass2["score"] = max(int(pass2.get("score") or 0), 75)
+                pass2["verdict"] = "ready"
+                pass2["customer_risk_score"] = 10
+                pass2["agentic"] = max(int(pass2.get("agentic") or 0), 80)
+                pass2["risks"] = ["Нужны аккаунты пула и доступ к карточке организации"]
+                pass2["comment"] = "Профильная работа нашего отзывного пула: Яндекс.Карты, отзывы с наших аккаунтов"
+        except Exception as exc:
+            print("mll2: yandex review override failed:", type(exc).__name__)
         prepared.append((стр, внеш, pass2["score"], pass2["verdict"], pass2))
 
     ready = sum(1 for _стр, _внеш, _score, verdict, _pass2 in prepared if verdict == "ready")
