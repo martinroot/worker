@@ -50,7 +50,7 @@ if (await Bun.file(PAUSE_FILE).exists()) {
 const КУРС_$ = 90;
 
 /** Не показываем то, что заведомо не дойдёт до работы. */
-const МИН_ЦЕНА = Number(process.env.ПАРСЕР_МИН_ЦЕНА ?? 300);
+const МИН_ЦЕНА = Number(process.env.ПАРСЕР_МИН_ЦЕНА ?? 0);
 const МАКС_ПРЕДЛОЖЕНИЙ = Number(process.env.ПАРСЕР_МАКС_ПРЕДЛОЖЕНИЙ ?? 8);
 
 type Карточка = {
