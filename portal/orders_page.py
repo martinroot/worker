@@ -12,11 +12,32 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import Request
 from fastapi.responses import HTMLResponse, JSONResponse
+
+HEALTH_FILE = Path("C:/Users/Administrator/browser-automation/marketplace-health.json")
+
+
+def формат_возраста(seconds: int) -> str:
+    age = max(0, int(seconds))
+    if age < 60:
+        return f"{age} с назад"
+    return f"{age // 60} мин {age % 60} с назад"
+
+
+def heartbeat_text() -> str:
+    try:
+        data = json.loads(HEALTH_FILE.read_text(encoding="utf-8"))
+        ts = data["feeds"]["workzilla"]["last_ok"]
+        seen = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+        age = int((datetime.now(timezone.utc) - seen).total_seconds())
+        return "опрос Workzilla: " + формат_возраста(age)
+    except Exception:
+        return "опрос Workzilla: нет данных"
 
 import status_machine as SM
 
@@ -544,7 +565,7 @@ def orders_page(request: Request) -> HTMLResponse:
         f'{статус_метки[f]} · {всего_заказов if f == "all" else сводка.get(f, 0)}</a>'
         for f in статус_метки)
     базы_строка = (f"портал: {базы['портал']} · реестр: {базы['реестр']} · "
-                   f"в выборке: {len(заказы)}")
+                   f"в выборке: {len(заказы)} · {heartbeat_text()}")
 
     def скоринг_ячейка(з: dict) -> str:
         п2 = з.get("pass2") or {}
