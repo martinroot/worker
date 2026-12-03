@@ -113,14 +113,22 @@ def вызвать(промпт: str) -> dict:
 
 
 
-def только_яндекс_отзыв(card: dict) -> bool:
-    """Hard gate: only Yandex reviews reach the model."""
+def отзывная_задача(card: dict) -> bool:
+    """Gate: review tasks from allowed surfaces only (marketplaces stay blacklisted)."""
     text = " ".join(str(card.get(k) or "") for k in ("title", "description")).lower()
-    if "яндекс" not in text and "yandex" not in text:
+    if not any(m in text for m in (
+        "отзыв", "отзывы", "рейтинг", "оценка организации", "оценка на сайте",
+    )):
         return False
-    return any(m in text for m in (
-        "отзыв", "отзывы", "отзыв на карте", "рейтинг", "оценка организации",
-    ))
+    banned = (
+        "авито", "ozon", "wildberries", " на вб", " wb ", "google", "2gis", "2гис",
+        "reddit", "trustpilot", "instagram",
+    )
+    return not any(b in text for b in banned)
+
+
+# Backwards-compatible name used by older tests/callers.
+только_яндекс_отзыв = отзывная_задача
 
 def build_batch_prompt(карточки: list, чёрный: str, белый: str) -> str:
     """Pass 1 is a hard out-of-scope gate; the positive list is never an allow-list."""
@@ -196,7 +204,7 @@ def лог_хвост(n: int = 50) -> list[dict]:
 
 def вердикт(карточка: dict) -> dict:
     """Оценка одной карточки: {вердикт: ok|junk, причина}."""
-    if not только_яндекс_отзыв(карточка):
+    if not отзывная_задача(карточка):
         return {"вердикт": "junk", "причина": "вне темы: не Яндекс.Отзывы"}
     м = настройки()
     промпт = (
@@ -288,7 +296,7 @@ def прогон() -> dict:
     кандидаты = []
     вне_темы = []
     for стр in строки:
-        if только_яндекс_отзыв(стр):
+        if отзывная_задача(стр):
             кандидаты.append(стр)
         else:
             вне_темы.append(стр)

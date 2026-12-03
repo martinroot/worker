@@ -666,7 +666,7 @@ def прогон(модель: str = None) -> dict:
         # deterministically so the Telegram feed actually gets these orders.
         try:
             import mll_filter
-            if mll_filter.только_яндекс_отзыв({
+            if mll_filter.отзывная_задача({
                 "title": стр.get("title"), "description": стр.get("description")
             }):
                 pass2["score"] = max(int(pass2.get("score") or 0), 75)

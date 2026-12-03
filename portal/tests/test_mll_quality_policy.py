@@ -23,6 +23,10 @@ class OrderQualityPromptTests(unittest.TestCase):
             {"title": "Скрипт на PHP", "description": "Разработка"}))
         self.assertFalse(mll_filter.только_яндекс_отзыв(
             {"title": "Отзыв на Авито", "description": "Отзывы продавцу"}))
+        self.assertTrue(mll_filter.отзывная_задача(
+            {"title": "Разместить отзыв на сайте", "description": "Отзовик"}))
+        self.assertTrue(mll_filter.отзывная_задача(
+            {"title": "Нужен отзыв на страховую компанию", "description": "СОГАЗ"}))
 
     def test_off_topic_verdict_skips_model(self):
         with patch.object(mll_filter, 'вызвать') as call:
