@@ -724,6 +724,7 @@ async function pollFabraStatuses() {
 }
 
 let круг = 0;
+let wzПустыхЦиклов = 0;
 for (;;) {
   круг++;
   if (wz) try {
@@ -734,6 +735,17 @@ for (;;) {
     let карточки = await обновить_wz_ajax(wz).catch(() => [] as any[]);
     if (!карточки.length) карточки = await снять_wz(wz); // fallback на DOM
     await отметитьЛенту("workzilla", wz, карточки.length);
+    if (!карточки.length) {
+      wzПустыхЦиклов++;
+      if (wzПустыхЦиклов >= 3) {
+        console.log("[wz] пустая вкладка — перезагружаю ленту");
+        await wz.reload({ waitUntil: "domcontentloaded" });
+        await Bun.sleep(1500);
+        wzПустыхЦиклов = 0;
+      }
+    } else {
+      wzПустыхЦиклов = 0;
+    }
     await разобрать(карточки, "wz");
   } catch (e) {
     await отметитьЛенту("workzilla", wz, 0, String(e).slice(0, 180));
