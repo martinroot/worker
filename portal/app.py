@@ -1433,6 +1433,12 @@ async def ingest_card(req: Request):
     if b.get('customer_activity') in {'reviewing_prices'}:
         card['customer_activity'] = b['customer_activity']
     r = ING.ingest(card)
+    if isinstance(r, dict) and r.get("new"):
+        try:
+            import tg_notify
+            tg_notify.послать_сырую_карточку(card)
+        except Exception as exc:
+            print("ingest: raw tg publish failed:", type(exc).__name__)
     return JSONResponse(r)
 
 
