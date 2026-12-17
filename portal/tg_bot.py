@@ -1748,9 +1748,49 @@ def _закрыть_заказ(pk):
         return False
 
 
+def согласиться_с_заказом(source: str, external_id: str) -> bool:
+    """Record owner agreement on a feed card; no bid submission happens here."""
+    try:
+        c = db()
+        with c.cursor() as cur:
+            cur.execute(
+                "SELECT id, analysis_json FROM market_projects WHERE source=%s AND external_id=%s LIMIT 1",
+                (str(source or ""), str(external_id or "")))
+            row = cur.fetchone()
+            if not row:
+                c.close()
+                return False
+            try:
+                data = json.loads(str(row[1] or "{}"))
+            except Exception:
+                data = {}
+            if not isinstance(data, dict):
+                data = {}
+            data["agreed"] = True
+            data["agreed_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+            cur.execute(
+                "UPDATE market_projects SET analysis_json=%s, status_note='согласовано владельцем' WHERE id=%s",
+                (json.dumps(data, ensure_ascii=False), row[0]))
+        c.commit()
+        c.close()
+        return True
+    except Exception as exc:
+        print("tg_bot: agree failed:", type(exc).__name__)
+        return False
+
+
 def меню_callback(данные, чат, сообщение_id, user_id=None):
     """Dispatch inline-menu actions; profile/order mutations are owner-only in the orders group."""
     chat_ok=str(чат)==profile_switch.ORDER_CHAT_ID and str(user_id)==profile_switch.OWNER_ID
+    if данные.startswith('agree:'):
+        if not chat_ok:
+            return ('Подтверждать может только владелец в чате заказов.', None)
+        parts = данные.split(':', 2)
+        if len(parts) != 3:
+            return ('Некорректная кнопка согласия.', None)
+        ok = согласиться_с_заказом(parts[1], parts[2])
+        return (('✅ Согласился: <code>%s</code>. Заказ отмечен в ленте.' if ok
+                 else '❌ Не удалось отметить заказ: <code>%s</code>.') % ЭСК(parts[2]), None)
     if данные == 'menu:root' or данные == 'menu':
         return ('🤖 <b>Меню заказов</b>',меню_клавиатура())
     if данные == 'menu:tech':

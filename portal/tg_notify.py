@@ -73,6 +73,16 @@ def url_отклика(order):
     return None
 
 
+def клавиатура_согласия(card: dict) -> dict:
+    """Одна кнопка под сообщением ленты: владелец подтверждает заказ."""
+    source = str(card.get("source") or "биржа").strip()[:32]
+    external = str(card.get("external_id") or card.get("id") or "").strip()[:48]
+    data = "agree:%s:%s" % (source, external)
+    if len(data.encode("utf-8")) > 64:
+        return {}
+    return {"inline_keyboard": [[{"text": "✅ Согласиться", "callback_data": data}]]}
+
+
 def клавиатура_отклика(order, draft_id=None):
     """Same-message controls; Workzilla responses use a persisted draft ID.
 
@@ -180,6 +190,7 @@ def послать_сырую_карточку(card: dict) -> bool:
         "text": текст_сырой_карточки(card),
         "parse_mode": "HTML",
         "disable_web_page_preview": False,
+        "reply_markup": клавиатура_согласия(card),
     }))
 
 
@@ -579,8 +590,12 @@ def опубликовать_с_файлами(стр, pass2=None, *, чат=Non
                "parse_mode": "HTML", "disable_web_page_preview": True}
     if keyboard is None:
         keyboard = клавиатура_отклика(стр)
-    if keyboard:
-        payload["reply_markup"] = keyboard
+    rows = list((keyboard or {}).get("inline_keyboard") or [])
+    agree = клавиатура_согласия(стр).get("inline_keyboard") or []
+    if agree:
+        rows.append(agree[0])
+    if rows:
+        payload["reply_markup"] = {"inline_keyboard": rows}
     if not _api("sendMessage", payload):
         return False
     _отправить_файлы_под_карточкой(стр, чат, токен)
