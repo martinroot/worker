@@ -918,6 +918,9 @@ def _шаг_актуализации():
 @app.on_event("startup")
 async def _последовательный_цикл():
     """Единый последовательный цикл (search/chat/execute) в daemon-потоке."""
+    import fast_feed
+    if not fast_feed.legacy_enabled():
+        return
     import threading
 
     def _крутить():
@@ -942,6 +945,9 @@ async def _цикл_актуализации():
 @app.on_event("startup")
 async def _авто_цикл_MML():
     """Фоновый цикл: каждые 15 минут, пока стоит галочка «авто»."""
+    import fast_feed
+    if not fast_feed.legacy_enabled():
+        return
     async def _крутить():
         while True:
             await asyncio.sleep(АВТО_ИНТЕРВАЛ_С)
@@ -972,6 +978,9 @@ def _mll1_sleep_seconds(result: dict, interval_min: int) -> int:
 @app.on_event("startup")
 async def _mll_цикл():
     """MLL-фильтр: пакетная оценка новых заказов по расписанию из настроек."""
+    import fast_feed
+    if not fast_feed.legacy_enabled():
+        return
     import threading
 
     def _крутить():
@@ -999,6 +1008,9 @@ async def _mll_цикл():
 async def _mll2_цикл():
     """Фоновый проход 2: оценивает white list пакетами до исчерпания,
     затем спит интервал (настройка mll2, по умолчанию 5 мин)."""
+    import fast_feed
+    if not fast_feed.legacy_enabled():
+        return
     import threading, time as _t
 
     def _крутить():
@@ -1022,6 +1034,9 @@ def _детали_цикл():
     Парсер (этап 1) больше не открывает страницы заказов — иначе биржа видит
     десятки переходов в минуту на «отзывы за деньги» и грозит баном.
     """
+    import fast_feed
+    if not fast_feed.legacy_enabled():
+        return
     import threading
     import time as _t
     import enrich_details

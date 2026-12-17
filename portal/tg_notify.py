@@ -80,7 +80,10 @@ def клавиатура_согласия(card: dict) -> dict:
     data = "agree:%s:%s" % (source, external)
     if len(data.encode("utf-8")) > 64:
         return {}
-    return {"inline_keyboard": [[{"text": "✅ Согласиться", "callback_data": data}]]}
+    return {"inline_keyboard": [[
+        {"text": "✅ Согласиться", "callback_data": data},
+        {"text": "🚫 Блек", "callback_data": "black:" + data[len("agree:"):]},
+    ]]}
 
 
 def клавиатура_отклика(order, draft_id=None):
@@ -651,6 +654,9 @@ def _подпись_файла(стр, item) -> str:
 
 def послать_ready(стр, pass2):
     """Отправить ready-карточку; Workzilla controls always point at a persisted draft."""
+    import fast_feed
+    if not fast_feed.legacy_enabled():
+        return False
     токен, чат = _конфиг()
     if not чат:
         return False

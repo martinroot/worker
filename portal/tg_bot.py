@@ -1748,10 +1748,19 @@ def _закрыть_заказ(pk):
         return False
 
 
+def _db_connect():
+    import copy
+    import pymysql
+    from app import DB
+    cfg = copy.copy(DB)
+    cfg.setdefault("cursorclass", pymysql.cursors.DictCursor)
+    return pymysql.connect(**cfg)
+
+
 def согласиться_с_заказом(source: str, external_id: str) -> bool:
     """Record owner agreement on a feed card; no bid submission happens here."""
     try:
-        c = db()
+        c = _db_connect()
         with c.cursor() as cur:
             cur.execute(
                 "SELECT id, analysis_json FROM market_projects WHERE source=%s AND external_id=%s LIMIT 1",
@@ -1779,9 +1788,52 @@ def согласиться_с_заказом(source: str, external_id: str) -> b
         return False
 
 
+def добавить_в_блек(source: str, external_id: str) -> bool:
+    """Store owner black-list candidates for future filters; no live status change."""
+    try:
+        c = _db_connect()
+        with c.cursor() as cur:
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS black_candidates (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    source VARCHAR(64) NOT NULL,
+                    external_id VARCHAR(191) NOT NULL,
+                    title VARCHAR(500) DEFAULT '',
+                    note VARCHAR(255) DEFAULT '',
+                    created_at DATETIME NOT NULL DEFAULT NOW(),
+                    UNIQUE KEY ux_black_candidates (source, external_id)
+                )
+            """)
+            cur.execute(
+                "SELECT title FROM market_projects WHERE source=%s AND external_id=%s LIMIT 1",
+                (str(source or ""), str(external_id or "")))
+            row = cur.fetchone()
+            title = str(row[0] or "")[:500] if row else ""
+            cur.execute(
+                "INSERT INTO black_candidates (source, external_id, title, note) "
+                "VALUES (%s,%s,%s,'отмечено владельцем в ленте') "
+                "ON DUPLICATE KEY UPDATE note=VALUES(note), created_at=NOW()",
+                (str(source or ""), str(external_id or ""), title))
+        c.commit()
+        c.close()
+        return True
+    except Exception as exc:
+        print("tg_bot: black candidate failed:", type(exc).__name__)
+        return False
+
+
 def меню_callback(данные, чат, сообщение_id, user_id=None):
     """Dispatch inline-menu actions; profile/order mutations are owner-only in the orders group."""
     chat_ok=str(чат)==profile_switch.ORDER_CHAT_ID and str(user_id)==profile_switch.OWNER_ID
+    if данные.startswith('black:'):
+        if not chat_ok:
+            return ('Добавлять в блек может только владелец в чате заказов.', None)
+        parts = данные.split(':', 2)
+        if len(parts) != 3:
+            return ('Некорректная кнопка блека.', None)
+        ok = добавить_в_блек(parts[1], parts[2])
+        return (('🚫 Добавил в блек: <code>%s</code>. Используем для будущих фильтров.' if ok
+                 else '❌ Не удалось добавить в блек: <code>%s</code>.') % ЭСК(parts[2]), None)
     if данные.startswith('agree:'):
         if not chat_ok:
             return ('Подтверждать может только владелец в чате заказов.', None)
