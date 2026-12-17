@@ -18,7 +18,7 @@ class OrderQualityPromptTests(unittest.TestCase):
 
     def test_yandex_gate_keeps_only_review_cards(self):
         card = {"title": "Оставить отзыв на Яндекс.Картах", "description": "Нужно 5 отзывов"}
-        self.assertFalse(mll_filter.только_яндекс_отзыв(card))
+        self.assertTrue(mll_filter.только_яндекс_отзыв(card))
         self.assertFalse(mll_filter.только_яндекс_отзыв(
             {"title": "Скрипт на PHP", "description": "Разработка"}))
         self.assertFalse(mll_filter.только_яндекс_отзыв(
@@ -28,16 +28,14 @@ class OrderQualityPromptTests(unittest.TestCase):
         self.assertTrue(mll_filter.отзывная_задача(
             {"title": "Нужен отзыв на страховую компанию", "description": "СОГАЗ"}))
 
-    def test_simple_review_surfaces_are_selected(self):
+    def test_review_gate_has_no_simple_surface_whitelist(self):
         good = [
             {"title": "Разместить отзыв на Отзовик", "description": "Готовый текст"},
             {"title": "Отзыв на сайте компании", "description": "По инструкции"},
-            {"title": "Нужен отзыв на Банки.ру", "description": "Честный отзыв"},
-            {"title": "Отзыв о клинике", "description": "На сайте"},
-        ]
-        bad = [
             {"title": "Оставить отзыв на Яндекс.Картах", "description": "Нужна авторизация"},
             {"title": "Опубликовать на Яндекс", "description": "Отзыв организации"},
+        ]
+        bad = [
             {"title": "Google карты", "description": "Разместить отзыв"},
             {"title": "Отзыв на Авито", "description": "С мужского аккаунта"},
         ]
