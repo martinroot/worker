@@ -16,6 +16,8 @@ import json
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+import tg_notify
+
 
 def install_ingest(app, db, now, parser_guard) -> None:
     """Вешает приём карточек на приложение портала."""
@@ -39,6 +41,7 @@ def install_ingest(app, db, now, parser_guard) -> None:
             return JSONResponse({"ok": False, "error": "не больше 100 за раз"}, status_code=400)
 
         принято: list[dict] = []
+        новые: list[dict] = []
         try:
             c = db()
             with c.cursor() as cur:
@@ -50,9 +53,12 @@ def install_ingest(app, db, now, parser_guard) -> None:
                     if not source or not external:
                         continue
                     attachments=k.get("attachments") or k.get("attach") or []
+                    previous = None
+                    is_new = False
                     try:
                         cur.execute("SELECT raw_json FROM market_projects WHERE source=%s AND external_id=%s LIMIT 1",(source,external))
                         previous=cur.fetchone()
+                        is_new = previous is None
                         if not attachments and previous:
                             previous_raw=json.loads(previous.get("raw_json") or "{}") if isinstance(previous.get("raw_json"),str) else (previous.get("raw_json") or {})
                             attachments=previous_raw.get("attachments") or []
@@ -89,10 +95,18 @@ def install_ingest(app, db, now, parser_guard) -> None:
                         ),
                     )
                     принято.append({"ok": True, "source": source, "external_id": external})
+                    if is_new:
+                        новые.append(dict(raw_card, source=source, external_id=external))
             c.commit()
             c.close()
         except Exception as e:
             return JSONResponse({"ok": False, "error": str(e)[:200]}, status_code=500)
+
+        for card in новые:
+            try:
+                tg_notify.послать_сырую_карточку(card)
+            except Exception as exc:
+                print("market_ingest: raw tg publish failed:", type(exc).__name__)
 
         return {"ok": True, "count": len(принято), "projects": принято, "now": now()}
 

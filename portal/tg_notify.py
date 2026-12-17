@@ -146,6 +146,43 @@ def _api(метод, данные):
         return False
 
 
+def текст_сырой_карточки(card: dict) -> str:
+    """Короткая карточка для raw-потока: без оценок и фильтров."""
+    source = str(card.get("source") or "биржа").strip()
+    external = str(card.get("external_id") or card.get("id") or "").strip()
+    title = str(card.get("title") or "").strip()[:300]
+    description = str(card.get("description") or "").strip()[:400]
+    price = card.get("price") or 0
+    try:
+        price_text = f"{float(price):,.0f} ₽"
+    except (TypeError, ValueError):
+        price_text = str(price)
+    url = str(card.get("url") or card.get("project_url") or "").strip()
+    lines = [f"🆕 <b>{_ЭСК(source)}</b> · {_ЭСК(external)}"]
+    if title:
+        lines.append(_ЭСК(title))
+    if float(price or 0) > 0:
+        lines.append(f"💰 {price_text}")
+    if description:
+        lines.append(_ЭСК(description))
+    if url:
+        lines.append(_ЭСК(url))
+    return "\n".join(lines)
+
+
+def послать_сырую_карточку(card: dict) -> bool:
+    """Publish every new exchange card immediately, bypassing MLL."""
+    token, chat = _конфиг()
+    if not token or not chat:
+        return False
+    return bool(_api("sendMessage", {
+        "chat_id": chat,
+        "text": текст_сырой_карточки(card),
+        "parse_mode": "HTML",
+        "disable_web_page_preview": False,
+    }))
+
+
 def _вердикт_подпись(вердикт, score, риск) -> str:
     """Честная подпись к оценке: отклонённый заказ не «готов взять»."""
     if вердикт == "reject" or (риск is not None and риск >= 70):
