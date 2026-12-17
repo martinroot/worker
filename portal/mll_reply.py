@@ -32,7 +32,7 @@ def settings() -> dict:
     reply = data.get("bid_reply") if isinstance(data, dict) else {}
     reply = reply if isinstance(reply, dict) else {}
     prompt = str(reply.get("prompt") or DEFAULT_PROMPT).strip()
-    model = str(reply.get("model") or (data.get("mll2") or {}).get("model") or "openai/gpt-6-luna")
+    model = str(reply.get("model") or (data.get("mll2") or {}).get("model") or reply_prompt.REPLY_MODEL_DEFAULT)
     return {"prompt": prompt, "model": model, "prompt_hash": hashlib.sha256(prompt.encode("utf-8")).hexdigest()}
 
 
@@ -54,6 +54,24 @@ def save_prompt(prompt: str) -> str:
     reply["prompt"] = prompt
     SETTINGS_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     return prompt
+
+
+def save_model(model: str) -> str:
+    value = str(model or "").strip()
+    if not value or not mll_models.valid_model_id(value):
+        raise ValueError("Некорректный ID модели")
+    try:
+        data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    reply = data.setdefault("bid_reply", {})
+    if not isinstance(reply, dict):
+        reply = data["bid_reply"] = {}
+    reply["model"] = value
+    SETTINGS_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    return value
 
 
 def _analysis(order: dict) -> dict:
@@ -206,6 +224,13 @@ def _api_call(body: dict) -> dict:
         return json.loads(response.read().decode("utf-8"))
 
 
+def _reasoning(model: str) -> dict:
+    """hy4-flash eats max_tokens on internal reasoning unless disabled."""
+    if str(model).startswith("tencent/hy4"):
+        return {"enabled": False}
+    return {"enabled": True, "max_tokens": 256}
+
+
 def generate_reply_with(task: str, model: str = '', prompt: str = '') -> dict:
     """Отдельный вызов для ручного теста: свой текст задания, модель и промпт.
 
@@ -224,6 +249,7 @@ def generate_reply_with(task: str, model: str = '', prompt: str = '') -> dict:
         'provider': mll_models.provider_for_model(chosen),
         'temperature': 0.35,
         'max_tokens': 1800,
+        'reasoning': _reasoning(chosen),
         'messages': [
             {'role': 'system', 'content': (
                 'Ты составляешь черновик отклика фрилансера. '
@@ -268,6 +294,7 @@ def generate_reply(order: dict) -> dict:
         "provider": mll_models.provider_for_model(model),
         "temperature": 0.35,
         "max_tokens": 1800,
+        "reasoning": _reasoning(model),
         "messages": [
             {"role": "system", "content": (
                 "Ты составляешь черновик отклика фрилансера на конкретный заказ. "

@@ -16,7 +16,7 @@ import mll2
 import mll2_page
 import mll_reply
 import reply_test_page
-DB = dict(host='127.0.0.1', user='pma', password=os.environ.get('JOBLOCK_DB_PASSWORD', ''),
+DB = dict(host='127.0.0.1', user='pma', password='WhoviQuayb4',
           database='joblock', charset='utf8mb4', cursorclass=pymysql.cursors.DictCursor)
 PORT = 8701
 
@@ -1135,7 +1135,8 @@ async def mll2_get_reply_settings():
 async def mll2_post_reply_settings(body: dict = Body(...)):
     try:
         prompt = mll_reply.save_prompt(body.get("prompt"))
-        return JSONResponse({"ok": True, "prompt": prompt})
+        model = mll_reply.save_model(body["model"]) if body.get("model") else mll_reply.settings()["model"]
+        return JSONResponse({"ok": True, "prompt": prompt, "model": model})
     except ValueError as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
 

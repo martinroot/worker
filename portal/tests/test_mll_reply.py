@@ -50,7 +50,7 @@ class MllReplyTests(unittest.TestCase):
     def test_prompt_simplifies_clear_low_budget_work_and_asks_only_real_blockers(self):
         prompt = mll_reply.DEFAULT_PROMPT.lower()
         for required in (
-            "сделаю.", "строго по тз", "не смогу помочь"
+            "сделаю.", "строго по тз", "честный отзыв"
         ):
             self.assertIn(required, prompt)
 
