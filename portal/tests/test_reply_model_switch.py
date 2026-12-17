@@ -33,6 +33,10 @@ class ReplyModelSwitchTest(unittest.TestCase):
     def test_prompt_allows_honest_reviews(self):
         self.assertIn("честный отзыв", reply_prompt.REPLY_PROMPT.lower())
 
+    def test_review_replies_are_short(self):
+        self.assertIn("задачу понял. сделаю", reply_prompt.REPLY_PROMPT.lower())
+        self.assertIn("никаких пояснений, стеков, портфолио", reply_prompt.REPLY_PROMPT.lower())
+
     def test_reply_body_disables_reasoning_for_hy4(self):
         captured = {}
 
