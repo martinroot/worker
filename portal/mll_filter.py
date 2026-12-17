@@ -114,17 +114,25 @@ def вызвать(промпт: str) -> dict:
 
 
 def отзывная_задача(card: dict) -> bool:
-    """Gate: review tasks from allowed surfaces only (marketplaces stay blacklisted)."""
+    """Gate: only simple review surfaces (Отзовик, сайт, Банки.ру, клиники)."""
     text = " ".join(str(card.get(k) or "") for k in ("title", "description")).lower()
     if not any(m in text for m in (
         "отзыв", "отзывы", "рейтинг", "оценка организации", "оценка на сайте",
     )):
         return False
-    banned = (
-        "авито", "ozon", "wildberries", " на вб", " wb ", "google", "2gis", "2гис",
-        "reddit", "trustpilot", "instagram",
+    hard = (
+        "яндекс", "yandex", "карты", "google", "гугл", "2gis", "2гис",
+        "авито", "ozon", "wildberries", " на вб", " wb ",
+        "reddit", "trustpilot", "instagram", "накрут",
     )
-    return not any(b in text for b in banned)
+    if any(b in text for b in hard):
+        return False
+    simple = (
+        "отзовик", "otzovik", "irecommend", "ирекоменд",
+        "на сайте", "сайт компании", "банки.ру", "согаз",
+        "аптека", "клиник", "медиц", "готовый текст", "по инструкции",
+    )
+    return any(s in text for s in simple)
 
 
 # Backwards-compatible name used by older tests/callers.
@@ -205,7 +213,7 @@ def лог_хвост(n: int = 50) -> list[dict]:
 def вердикт(карточка: dict) -> dict:
     """Оценка одной карточки: {вердикт: ok|junk, причина}."""
     if not отзывная_задача(карточка):
-        return {"вердикт": "junk", "причина": "вне темы: не Яндекс.Отзывы"}
+        return {"вердикт": "junk", "причина": "вне темы: не простые отзывы"}
     м = настройки()
     промпт = (
         "Ты фильтр заказов фриланса. Реши, брать ли заказ в работу.\n"
@@ -305,13 +313,13 @@ def прогон() -> dict:
             d = json.loads(str(стр.get("analysis_json") or "{}"))
         except Exception:
             d = {}
-        d["mll"] = {"вердикт": "junk", "причина": "вне темы: не Яндекс.Отзывы"}
+        d["mll"] = {"вердикт": "junk", "причина": "вне темы: не простые отзывы"}
         cur.execute(
             "UPDATE market_projects SET status='black', status_note=%s, analysis_json=%s WHERE id=%s",
-            ("вне темы: не Яндекс.Отзывы", json.dumps(d, ensure_ascii=False), стр["id"]))
+            ("вне темы: не простые отзывы", json.dumps(d, ensure_ascii=False), стр["id"]))
         лог_запись({"тип": "оценка", "external_id": стр["external_id"],
                     "title": стр["title"], "вердикт": "junk",
-                    "причина": "вне темы: не Яндекс.Отзывы"})
+                    "причина": "вне темы: не простые отзывы"})
     if вне_темы:
         лог_запись({"тип": "яндекс-gate", "отсеяно": len(вне_темы)})
     if not кандидаты:
