@@ -1859,6 +1859,14 @@ def откликнуться_после_согласия(source: str, external_i
     switched = cycle.переключить("respond", "telegram:agree:" + digits, focus=digits)
     if not switched:
         try:
+            текущий, _ = cycle.режим_и_фокус()
+            if str(текущий) != "respond":
+                time.sleep(2)
+                switched = cycle.переключить("respond", "telegram:agree_retry:" + digits, focus=digits)
+        except Exception:
+            pass
+    if not switched:
+        try:
             cycle.переключить("search", "telegram:agree_switch_failed:" + digits)
         except Exception:
             pass
