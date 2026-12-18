@@ -165,8 +165,8 @@ def dispatch_order(order: dict, profile: str, *, chat_id, user_id,
     manager = profile_manager or profile_switch.MANAGER
     intake = intake or hermes_order_intake
     repo = repository or STORE
-    if str(chat_id) != ORDER_CHAT_ID or str(user_id) != OWNER_ID:
-        return {"ok": False, "message": "Назначать профиль и отправлять ТЗ может владелец только в чате заказов."}
+    if str(chat_id) != ORDER_CHAT_ID:
+        return {"ok": False, "message": "Назначать профиль и отправлять ТЗ можно только в чате заказов."}
     source = str(order.get("source") or "")
     external_id = str(order.get("external_id") or "")
     description = str(order.get("description") or "")

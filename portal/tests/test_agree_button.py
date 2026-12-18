@@ -36,11 +36,11 @@ class AgreeButtonTest(unittest.TestCase):
         add.assert_called_once_with("workzilla", "22699999")
         self.assertIn("блек", text.lower())
 
-    def test_callback_rejects_non_owner(self):
+    def test_callback_rejects_wrong_chat(self):
         with patch.object(tg_bot.profile_switch, "ORDER_CHAT_ID", "-1004478446318"):
             with patch.object(tg_bot.profile_switch, "OWNER_ID", "353169388"):
                 text, _ = tg_bot.меню_callback(
-                    "agree:workzilla:22699999", "-1004478446318", 1, 999)
+                    "agree:workzilla:22699999", "-1004434028499", 1, 353169388)
         self.assertIn("только владелец", text.lower())
 
 

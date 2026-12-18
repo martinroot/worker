@@ -334,8 +334,9 @@ class GatewayProfileManager:
         self._run(["schtasks", "/Change", "/TN", self._task_name(profile), "/ENABLE"], 30)
         self._run(["schtasks", "/Run", "/TN", self._task_name(profile)], 30)
 
-    def _authorized(self, chat_id, user_id) -> bool:
-        return str(chat_id) == ORDER_CHAT_ID and str(user_id) == OWNER_ID
+    def _authorized(self, chat_id, user_id=None) -> bool:
+        # Владелец разрешил администрировать заказы всем участникам чата заказов.
+        return str(chat_id) == ORDER_CHAT_ID
 
     def _profile_name_available(self, name: str, *, allow_existing: bool = False) -> bool:
         return bool(_SAFE_PROFILE.fullmatch(name or "") and name != "default" and
@@ -508,9 +509,9 @@ class GatewayProfileManager:
             self.sleep_fn(2)
         return {"ok": False, "message": "Шлюз перезапущен, но не стал running за 90 c"}
 
-    def switch(self, target: str, *, chat_id: int | str, user_id: int | str) -> dict:
-        if str(chat_id) != ORDER_CHAT_ID or str(user_id) != OWNER_ID:
-            return {"ok": False, "message": "Переключение профиля разрешено только владельцу в чате ленты заказов."}
+    def switch(self, target: str, *, chat_id: int | str, user_id: int | str = None) -> dict:
+        if not self._authorized(chat_id, user_id):
+            return {"ok": False, "message": "Переключение профиля разрешено только в чате ленты заказов."}
         profiles = {p["name"] for p in self.profiles()}
         if target not in profiles:
             return {"ok": False, "message": "Такого подготовленного Hermes-профиля нет. Список: /profiles"}

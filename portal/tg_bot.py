@@ -666,7 +666,7 @@ def graduation_command(order, chat_id, user_id):
     Сессия заказа → дистиллят (скилл + память) → новый профиль Hermes как
     шаблон для похожих заказов. Имя спрашиваем ForceReply.
     """
-    if str(chat_id) != profile_graduation.ORDER_CHAT_ID or str(user_id) != profile_graduation.OWNER_ID:
+    if str(chat_id) != profile_graduation.ORDER_CHAT_ID:
         return ('Собрать шаблон может только владелец в чате заказов.', меню_клавиатура())
     _start_profile_input(chat_id, user_id, 'grad_name',
                          '🎓 <b>Шаблон из заказа</b>\n\nПришли имя шаблона '
@@ -874,7 +874,7 @@ def _профили_шаблоны_заказа(pk):
 
 
 def _создать_профиль_заказа(pk, template, chat, user_id):
-    if str(chat)!=profile_switch.ORDER_CHAT_ID or str(user_id)!=profile_switch.OWNER_ID:
+    if str(chat)!=profile_switch.ORDER_CHAT_ID:
         return ('Создавать профиль заказа может только владелец в чате заказов.',None)
     order=_заказ_по_pk(pk)
     if not order:
@@ -1036,7 +1036,7 @@ def _сгенерировать_черновик_в_фоне(order, draft_id, ch
 
 
 def _начать_отклик(pk, chat, user_id):
-    if str(chat)!=profile_switch.ORDER_CHAT_ID or str(user_id)!=profile_switch.OWNER_ID:
+    if str(chat)!=profile_switch.ORDER_CHAT_ID:
         return ('Отклик доступен только владельцу в чате заказов.',None)
     order=_заказ_по_pk(pk)
     if not order:
@@ -1072,7 +1072,7 @@ def _начать_отклик(pk, chat, user_id):
 
 
 def _начать_редактирование_отклика(draft_id, chat, user_id):
-    if str(chat)!=profile_switch.ORDER_CHAT_ID or str(user_id)!=profile_switch.OWNER_ID:
+    if str(chat)!=profile_switch.ORDER_CHAT_ID:
         return ('Редактировать отклик может только владелец в чате заказов.',None)
     import offer_drafts
     draft=offer_drafts.get(draft_id)
@@ -1124,7 +1124,7 @@ def _обновить_сообщение_черновика(order, draft):
 def _handle_bid_edit(message):
     user=str((message.get('from') or {}).get('id',''))
     chat=str((message.get('chat') or {}).get('id',''))
-    if chat!=profile_switch.ORDER_CHAT_ID or user!=profile_switch.OWNER_ID:
+    if chat!=profile_switch.ORDER_CHAT_ID:
         return False
     with _PENDING_LOCK:
         pending=_PENDING_BID_EDITS.get(user)
@@ -1398,7 +1398,7 @@ def _работник_отправки_отклика(draft_id, chat, response_m
 
 
 def _начать_режим_отклика(draft_id, chat, user_id):
-    if str(chat)!=profile_switch.ORDER_CHAT_ID or str(user_id)!=profile_switch.OWNER_ID:
+    if str(chat)!=profile_switch.ORDER_CHAT_ID:
         return ('Отклик доступен только владельцу в чате заказов.',None)
     import offer_drafts, bids, mll_reply, response_settings, re, cycle
     draft=offer_drafts.get(draft_id)
@@ -1535,7 +1535,7 @@ def _handle_profile_input(message):
     text=(message.get('text') or '').strip()
     user=str((message.get('from') or {}).get('id',''))
     chat=str((message.get('chat') or {}).get('id',''))
-    if chat!=profile_switch.ORDER_CHAT_ID or user!=profile_switch.OWNER_ID:
+    if chat!=profile_switch.ORDER_CHAT_ID:
         return False
     with _PENDING_LOCK:
         pending=_PENDING_PROFILE_ACTIONS.get(user)
@@ -1605,7 +1605,7 @@ def _handle_profile_input(message):
 
 
 def _вернуть_поиск_из_отклика(draft_id, chat, user_id):
-    if str(chat)!=profile_switch.ORDER_CHAT_ID or str(user_id)!=profile_switch.OWNER_ID:
+    if str(chat)!=profile_switch.ORDER_CHAT_ID:
         return ('Вернуть режим отклика может только владелец в чате заказов.',None)
     import offer_drafts, cycle, re
     draft=offer_drafts.get(draft_id)
@@ -1665,7 +1665,7 @@ def _история_клавиатура(rows):
 
 def _возобновить_профиль_заказа(source, external_id, chat, user_id):
     """Переключает Hermes на профиль этого заказа и напоминает checkpoint."""
-    if str(chat) != profile_switch.ORDER_CHAT_ID or str(user_id) != profile_switch.OWNER_ID:
+    if str(chat) != profile_switch.ORDER_CHAT_ID:
         return ("Возобновлять профиль заказа может только владелец в чате заказов.", None)
     order = _заказ_по_source(source, external_id)
     if not order:
@@ -1824,7 +1824,7 @@ def добавить_в_блек(source: str, external_id: str) -> bool:
 
 def меню_callback(данные, чат, сообщение_id, user_id=None):
     """Dispatch inline-menu actions; profile/order mutations are owner-only in the orders group."""
-    chat_ok=str(чат)==profile_switch.ORDER_CHAT_ID and str(user_id)==profile_switch.OWNER_ID
+    chat_ok=str(чат)==profile_switch.ORDER_CHAT_ID
     if данные.startswith('black:'):
         if not chat_ok:
             return ('Добавлять в блек может только владелец в чате заказов.', None)
@@ -2278,7 +2278,7 @@ def _команда(текст, чат_id, user_id=None):
     parts=текст.split(maxsplit=1)
     глоб=parts[0].split('@')[0]
     арг=parts[1].strip() if len(parts)>1 else ''
-    владелец=(str(чат_id)==profile_switch.ORDER_CHAT_ID and str(user_id)==profile_switch.OWNER_ID)
+    владелец=str(чат_id)==profile_switch.ORDER_CHAT_ID
 
     if глоб in ('/profiles','/profile') and (глоб=='/profiles' or not арг or арг=='list'):
         if not владелец:
@@ -2429,7 +2429,7 @@ def цикл():
                     order=_заказ(ID)
                     if not order:
                         _послать(chat_id,"❌ Заказ %s не найден" % ЭСК(ID))
-                    elif str(chat_id)!=profile_switch.ORDER_CHAT_ID or str(user_id)!=profile_switch.OWNER_ID:
+                    elif str(chat_id)!=profile_switch.ORDER_CHAT_ID:
                         _послать(chat_id,"❌ Назначать профиль заказа может только владелец в чате заказов.")
                     else:
                         _api("sendMessage",{"chat_id":chat_id,

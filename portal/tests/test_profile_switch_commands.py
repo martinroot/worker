@@ -93,12 +93,14 @@ class ProfileSwitchCommandsTests(unittest.TestCase):
         actions=[b['callback_data'] for row in kb['inline_keyboard'] for b in row if 'callback_data' in b]
         self.assertIn('train_to:123:dev',actions)
 
-    def test_training_submission_is_owner_only(self):
-        from unittest.mock import patch
-        with patch('order_assignment.dispatch_order') as dispatch:
+    def test_training_submission_allowed_for_any_chat_member(self):
+        order={'id':123,'source':'workzilla','external_id':'WZ-123','title':'Сайт','description':'Полное ТЗ'}
+        with patch('order_assignment.dispatch_order',return_value={'ok':True,'message':'accepted'}) as dispatch, \
+             patch.object(tg_bot,'_заказ_по_pk',return_value=order), \
+             patch.object(tg_bot,'_послать',return_value={'ok':True}):
             text,kb=tg_bot.меню_callback('train_to:123:dev','-1004478446318',99,user_id=999)
-        self.assertIn('только владелец',text)
-        dispatch.assert_not_called()
+        self.assertIn('accepted',text)
+        dispatch.assert_called_once_with(order,'dev',chat_id='-1004478446318',user_id=999)
 
     def test_train_to_callback_dispatches_order_to_selected_hermes_profile(self):
         order={'id':123,'source':'workzilla','external_id':'WZ-123','title':'Сайт','description':'Полное ТЗ'}
