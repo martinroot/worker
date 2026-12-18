@@ -1770,7 +1770,7 @@ def согласиться_с_заказом(source: str, external_id: str) -> b
                 c.close()
                 return False
             try:
-                data = json.loads(str(row[1] or "{}"))
+                data = json.loads(str(row.get("analysis_json") or "{}"))
             except Exception:
                 data = {}
             if not isinstance(data, dict):
@@ -1779,7 +1779,7 @@ def согласиться_с_заказом(source: str, external_id: str) -> b
             data["agreed_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
             cur.execute(
                 "UPDATE market_projects SET analysis_json=%s, status_note='согласовано владельцем' WHERE id=%s",
-                (json.dumps(data, ensure_ascii=False), row[0]))
+                (json.dumps(data, ensure_ascii=False), row.get("id")))
         c.commit()
         c.close()
         return True
@@ -1808,7 +1808,7 @@ def добавить_в_блек(source: str, external_id: str) -> bool:
                 "SELECT title FROM market_projects WHERE source=%s AND external_id=%s LIMIT 1",
                 (str(source or ""), str(external_id or "")))
             row = cur.fetchone()
-            title = str(row[0] or "")[:500] if row else ""
+            title = str(row.get("title") or "")[:500] if row else ""
             cur.execute(
                 "INSERT INTO black_candidates (source, external_id, title, note) "
                 "VALUES (%s,%s,%s,'отмечено владельцем в ленте') "
