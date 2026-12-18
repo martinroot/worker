@@ -1822,6 +1822,70 @@ def добавить_в_блек(source: str, external_id: str) -> bool:
         return False
 
 
+def _обновить_статус_заказа(pk, status: str) -> bool:
+    try:
+        c = _db_connect()
+        with c.cursor() as cur:
+            cur.execute("UPDATE market_projects SET status=%s WHERE id=%s", (str(status), int(pk)))
+        c.commit()
+        c.close()
+        return True
+    except Exception as exc:
+        print("tg_bot: status update failed:", type(exc).__name__)
+        return False
+
+
+def откликнуться_после_согласия(source: str, external_id: str, chat, user_id):
+    """Agree button: stop the feed and click Workzilla agreement, no draft/text."""
+    import re
+    import shutil
+    import subprocess
+    import cycle
+    import response_isolation
+
+    order = _заказ_по_source(str(source or ""), str(external_id or ""))
+    if not order:
+        return False, "Заказ не найден"
+    if str(order.get("source") or "").lower() != "workzilla":
+        return False, "Согласиться можно только на Workzilla"
+    digits = "".join(re.findall(r"\d+", str(external_id or "")))
+    if not digits:
+        return False, "Некорректный ID Workzilla"
+
+    stop = response_isolation.остановить_всё()
+    if not stop.get("готово"):
+        return False, "Полный стоп ленты не удался: " + ", ".join(map(str, stop.get("осталось") or []))[:120]
+
+    switched = cycle.переключить("respond", "telegram:agree:" + digits, focus=digits)
+    if not switched:
+        try:
+            cycle.переключить("search", "telegram:agree_switch_failed:" + digits)
+        except Exception:
+            pass
+        return False, "Не удалось войти в режим отклика"
+
+    bun = shutil.which("bun") or r"C:\Users\Administrator\.bun\bin\bun.exe"
+    ok = False
+    reason = ""
+    try:
+        result = subprocess.run(
+            [bun, "wz-agree.ts", digits],
+            cwd=r"C:\Users\Administrator\browser-automation",
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
+        lines = (result.stdout or "").strip().splitlines()
+        payload = json.loads(lines[-1]) if lines else {}
+        ok = bool(payload.get("ok")) and payload.get("accept") in (None, 0)
+        reason = str(payload.get("error") or "")
+    except Exception as exc:
+        reason = type(exc).__name__
+    finally:
+        try:
+            cycle.переключить("search", "telegram:agree_done:" + digits)
+        except Exception:
+            pass
+    return ok, reason
+
+
 def меню_callback(данные, чат, сообщение_id, user_id=None):
     """Dispatch inline-menu actions; profile/order mutations are owner-only in the orders group."""
     chat_ok=str(чат)==profile_switch.ORDER_CHAT_ID
@@ -1841,8 +1905,14 @@ def меню_callback(данные, чат, сообщение_id, user_id=None)
         if len(parts) != 3:
             return ('Некорректная кнопка согласия.', None)
         ok = согласиться_с_заказом(parts[1], parts[2])
-        return (('✅ Согласился: <code>%s</code>. Заказ отмечен в ленте.' if ok
-                 else '❌ Не удалось отметить заказ: <code>%s</code>.') % ЭСК(parts[2]), None)
+        if not ok:
+            return ('❌ Не удалось отметить заказ: <code>%s</code>.' % ЭСК(parts[2]), None)
+        started, reason = откликнуться_после_согласия(parts[1], parts[2], чат, user_id)
+        if not started:
+            return ('✅ Согласился: <code>%s</code>, но отклик не запущен: %s'
+                    % (ЭСК(parts[2]), ЭСК(reason)), None)
+        return ('✅ Согласился: <code>%s</code>. Останавливаю ленту и запускаю отклик.'
+                % ЭСК(parts[2]), None)
     if данные == 'menu:root' or данные == 'menu':
         return ('🤖 <b>Меню заказов</b>',меню_клавиатура())
     if данные == 'menu:tech':
