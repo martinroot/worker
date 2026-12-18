@@ -1917,10 +1917,13 @@ def меню_callback(данные, чат, сообщение_id, user_id=None)
             return ('❌ Не удалось отметить заказ: <code>%s</code>.' % ЭСК(parts[2]), None)
         started, reason = откликнуться_после_согласия(parts[1], parts[2], чат, user_id)
         if not started:
-            return ('✅ Согласился: <code>%s</code>, но отклик не запущен: %s'
-                    % (ЭСК(parts[2]), ЭСК(reason)), None)
-        return ('✅ Согласился: <code>%s</code>. Останавливаю ленту и запускаю отклик.'
-                % ЭСК(parts[2]), None)
+            friendly = {
+                "order_unavailable": "заказ больше недоступен на бирже",
+                "button_not_found": "кнопка «Согласиться» не найдена на странице заказа",
+                "invalid_workzilla_id": "некорректный ID Workzilla",
+            }.get(str(reason), str(reason) or "причина не указана")
+            return ('❌ Отклик не оставлен: %s' % ЭСК(friendly), None)
+        return ('✅ Отклик оставлен: <code>%s</code>.' % ЭСК(parts[2]), None)
     if данные == 'menu:root' or данные == 'menu':
         return ('🤖 <b>Меню заказов</b>',меню_клавиатура())
     if данные == 'menu:tech':

@@ -26,5 +26,16 @@ class AgreeClickResponseTest(unittest.TestCase):
         self.assertIn("отклик", text.lower())
 
 
+    def test_failed_agreement_reports_reason(self):
+        with patch.object(tg_bot, "согласиться_с_заказом", return_value=True):
+            with patch.object(tg_bot, "откликнуться_после_согласия",
+                              return_value=(False, "order_unavailable")):
+                with patch.object(tg_bot.profile_switch, "ORDER_CHAT_ID", "-1004478446318"):
+                    text, _ = tg_bot.меню_callback(
+                        "agree:workzilla:22646765", "-1004478446318", 1, 353169388)
+        self.assertIn("не оставлен", text.lower())
+        self.assertIn("недоступен", text.lower())
+
+
 if __name__ == "__main__":
     unittest.main()

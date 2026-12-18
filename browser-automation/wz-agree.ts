@@ -55,9 +55,13 @@ let bodyText = "";
 try {
   bodyText = await page.locator("body").innerText();
 } catch {}
+const unavailable = /Задание больше недоступно/.test(bodyText);
+if (unavailable) {
+  error = "order_unavailable";
+}
 const verified = accept === 0 || (clicked && !/Согласиться на задание/.test(bodyText));
 console.log(JSON.stringify({
-  ok: clicked && (accept === null || accept === 0),
+  ok: clicked && (accept === null || accept === 0) && !unavailable,
   id,
   clicked,
   accept,
