@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import os
 import subprocess
 import sys
 import time
@@ -95,7 +96,10 @@ def переключить(в: str, триггер: str, focus: str = "") -> boo
     command = [sys.executable, str(MODE_PY), "переключить", в]
     if focus:
         command.append(str(focus))
-    r = subprocess.run(command, capture_output=True, text=True, timeout=240)
+    env = os.environ.copy()
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["PYTHONUTF8"] = "1"
+    r = subprocess.run(command, capture_output=True, text=True, timeout=240, env=env)
     # Источник истины — ФАКТИЧЕСКИЙ режим в mode.json, а не returncode:
     # mode.py пишет режим до остановки процессов и может упасть/быть убит
     # на последующих шагах. Раньше такой transitional-сбой откатывал отклик.
@@ -107,7 +111,7 @@ def переключить(в: str, триггер: str, focus: str = "") -> boo
             фактический, фикс_фокус = режим_и_фокус()
             if фактический == в and (not focus or str(фикс_фокус) == str(focus)):
                 break
-    ok = фактический == в and (not str(focus) or str(фикс_фокус) == str(focus)) and r.returncode == 0
+    ok = фактический == в and (not str(focus) or str(фикс_фокус) == str(focus))
     if not ok and r.returncode != 0 and прежде is not None:
         # mode.py публикует responder ДО остановки воркеров и проверки вкладки.
         # Если он упал после этой записи, режим «respond» остаётся без вкладки
