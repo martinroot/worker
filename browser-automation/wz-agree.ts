@@ -33,6 +33,10 @@ page.on("response", listener);
 let clicked = false;
 let error = "";
 try {
+  const message = page.locator("textarea.resizable-textarea.with-textarea-button").first();
+  if ((await message.count()) > 0) {
+    await message.fill("Здравствуйте! Готов взять задачу.");
+  }
   const button = page.locator("a.wz-button.order-button", { hasText: /^Согласиться$/ }).first();
   if ((await button.count()) > 0) {
     await button.click({ timeout: 15_000 });
