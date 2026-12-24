@@ -13,7 +13,7 @@ class FeedQualityTest(unittest.TestCase):
             {"title": "Опубликовать на Яндекс", "description": "Отзыв на сайте компании"},
         ]
         for card in good:
-            ok, _ = feed_quality.оценка(card)
+            ok, _ = feed_quality.оценка(card, good=[], bad=[])
             self.assertTrue(ok, card)
 
     def test_junk_cards_are_rejected_with_reason(self):
@@ -25,7 +25,7 @@ class FeedQualityTest(unittest.TestCase):
             ({"title": "Простое задание", "description": "Легко"}, "мусорная_формулировка"),
         ]
         for card, reason in bad:
-            ok, got = feed_quality.оценка(card)
+            ok, got = feed_quality.оценка(card, good=[], bad=[])
             self.assertFalse(ok, card)
             self.assertEqual(got, reason)
 
@@ -36,5 +36,17 @@ class FeedQualityTest(unittest.TestCase):
             "Комментарии на Авито",
             "WB_Крем от черных точек",
         ):
-            ok, reason = feed_quality.оценка({"title": title, "description": ""})
+            ok, reason = feed_quality.оценка({"title": title, "description": ""}, good=[], bad=[])
+            self.assertFalse(ok, (title, reason))
+
+    def test_new_bad_patterns_are_rejected(self):
+        for title in (
+            "Сделать карту альфабанка",
+            "Задание для всех, выполняется за несколько часов — заказать карту",
+            "Оставить обратную связь: проложите маршрут по ссылке",
+            "Поактивничать на Яндекс картах",
+            "Подписаться на Яндекс Плюс по промокоду бесплатно на 45 дней",
+            "Сделать выкуп 6 товаров на озон",
+        ):
+            ok, reason = feed_quality.оценка({"title": title, "description": title}, good=[], bad=[])
             self.assertFalse(ok, (title, reason))

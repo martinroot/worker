@@ -18,5 +18,12 @@ class FeedbackPromptTest(unittest.TestCase):
         self.assertIn("Установить приложение по qr-коду", prompt)
 
 
+    def test_prompt_contains_owner_bad_patterns(self):
+        prompt = mll2.score_prompt()
+        for token in ("заказать карту", "проложите маршрут", "поактивничать",
+                      "промокод", "выкуп товаров"):
+            self.assertIn(token, prompt)
+
+
 if __name__ == "__main__":
     unittest.main()
