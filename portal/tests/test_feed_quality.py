@@ -50,3 +50,15 @@ class FeedQualityTest(unittest.TestCase):
         ):
             ok, reason = feed_quality.оценка({"title": title, "description": title}, good=[], bad=[])
             self.assertFalse(ok, (title, reason))
+
+    def test_yandex_accounts_and_map_reviews_are_removed(self):
+        for title in (
+            "Войти в аккаунт Яндекс и оставить отзыв",
+            "Отзыв на Яндекс Картах",
+            "Оставить отзыв в Google Maps",
+            "Отзыв на 2ГИС",
+            "Подписаться на Яндекс Плюс",
+        ):
+            ok, reason = feed_quality.оценка({"title": title, "description": title},
+                                             good=[], bad=[])
+            self.assertFalse(ok, (title, reason))

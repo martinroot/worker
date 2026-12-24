@@ -25,5 +25,12 @@ class FeedbackPromptTest(unittest.TestCase):
             self.assertIn(token, prompt)
 
 
+    def test_prompt_removes_yandex_accounts_and_map_reviews(self):
+        prompt = mll2.score_prompt()
+        self.assertIn("Яндекс-аккаунты", prompt)
+        self.assertIn("отзывы на картах", prompt)
+        self.assertNotIn("отзывы на Яндекс.Картах на основе реального опыта", prompt)
+
+
 if __name__ == "__main__":
     unittest.main()
