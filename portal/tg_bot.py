@@ -1757,6 +1757,27 @@ def _db_connect():
     return pymysql.connect(**cfg)
 
 
+def отметить_фидбек(source: str, external_id: str, label: str) -> bool:
+    """Apply a Good/Bad label to the feed card status for fast iteration."""
+    label = str(label or "").lower()
+    if label not in ("good", "bad"):
+        return False
+    try:
+        c = _db_connect()
+        with c.cursor() as cur:
+            cur.execute(
+                "UPDATE market_projects SET status=%s, status_note=%s "
+                "WHERE source=%s AND external_id=%s",
+                ("white" if label == "good" else "black",
+                 "feedback: " + label, str(source or ""), str(external_id or "")),
+            )
+        c.commit()
+        c.close()
+        return True
+    except Exception:
+        return False
+
+
 def согласиться_с_заказом(source: str, external_id: str) -> bool:
     """Record owner agreement on a feed card; no bid submission happens here."""
     try:
@@ -1897,6 +1918,21 @@ def откликнуться_после_согласия(source: str, external_i
 def меню_callback(данные, чат, сообщение_id, user_id=None):
     """Dispatch inline-menu actions; profile/order mutations are owner-only in the orders group."""
     chat_ok=str(чат)==profile_switch.ORDER_CHAT_ID
+    if данные.startswith('fb:'):
+        if not chat_ok:
+            return ('Размечать ленту может только владелец в чате заказов.', None)
+        parts = данные.split(':', 3)
+        if len(parts) != 4 or parts[1] not in ('good', 'bad'):
+            return ('Некорректная кнопка разметки.', None)
+        try:
+            import feed_feedback
+            saved = feed_feedback.сохранить(parts[2], parts[3], parts[1], user_id)
+        except Exception:
+            saved = False
+        marked = отметить_фидбек(parts[2], parts[3], parts[1])
+        label = 'Good' if parts[1] == 'good' else 'Bad'
+        return (('%s: %s. Пример учтён в промте оценки и фильтре ленты.' %
+                 (label, 'сохранено' if saved or marked else 'не сохранено')), None)
     if данные.startswith('black:'):
         if not chat_ok:
             return ('Добавлять в блек может только владелец в чате заказов.', None)

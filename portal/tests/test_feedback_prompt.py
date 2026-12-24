@@ -1,0 +1,22 @@
+# -*- coding: utf-8 -*-
+"""Evaluation prompt must carry good/bad examples into the model."""
+import unittest
+from unittest.mock import patch
+
+import mll2
+
+
+class FeedbackPromptTest(unittest.TestCase):
+    def test_prompt_contains_positive_and_negative_examples(self):
+        good = [{"title": "Отзыв на сайте компании", "description": "реальный опыт"}]
+        bad = [{"title": "Установить приложение по qr-коду", "description": "нужен телефон"}]
+        with patch("feed_feedback.примеры", return_value=(good, bad)):
+            prompt = mll2.build_score_prompt([], 40)
+        self.assertIn("ПОЗИТИВНЫЕ ПРИМЕРЫ", prompt)
+        self.assertIn("НЕГАТИВНЫЕ ПРИМЕРЫ", prompt)
+        self.assertIn("Отзыв на сайте компании", prompt)
+        self.assertIn("Установить приложение по qr-коду", prompt)
+
+
+if __name__ == "__main__":
+    unittest.main()

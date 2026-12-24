@@ -565,8 +565,28 @@ def build_score_prompt(карточки: list, min_score: int) -> str:
                 for a in ats[:8]
             )
             lines.append("    📎 ВЛОЖЕНИЯ уже приложены к заказу: %s" % names)
+    try:
+        import feed_feedback
+        good_examples, bad_examples = feed_feedback.примеры()
+    except Exception:
+        good_examples, bad_examples = [], []
+
+    def _примеры(items, limit=6):
+        return "\n".join(
+            "- %s | %s" % (
+                str(x.get("title") or "")[:300],
+                str(x.get("description") or "")[:400].replace("\n", " "),
+            )
+            for x in items[:limit]
+        ) or "(пока нет)"
+
     # Промпт оценки редактируется на странице /mll; отзыв — отдельный вызов.
-    return score_prompt() + '\nПорог ready: score >= %d.\n\nЗАКАЗЫ:\n%s' % (int(min_score), '\n\n'.join(lines))
+    return score_prompt() + (
+        '\nПОЗИТИВНЫЕ ПРИМЕРЫ (одобрено владельцем, похожие — ставить score >= 70):\n%s'
+        '\nНЕГАТИВНЫЕ ПРИМЕРЫ (отклонено владельцем, похожие — score 0, verdict reject):\n%s'
+        '\nПорог ready: score >= %d.\n\nЗАКАЗЫ:\n%s'
+    ) % (_примеры(good_examples), _примеры(bad_examples),
+         int(min_score), '\n\n'.join(lines))
 
 RETRY_HTTP = {429, 500, 502, 503, 504, 408}
 MAX_ATTEMPTS = 3

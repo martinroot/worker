@@ -80,10 +80,16 @@ def клавиатура_согласия(card: dict) -> dict:
     data = "agree:%s:%s" % (source, external)
     if len(data.encode("utf-8")) > 64:
         return {}
-    return {"inline_keyboard": [[
-        {"text": "✅ Согласиться", "callback_data": data},
-        {"text": "🚫 Блек", "callback_data": "black:" + data[len("agree:"):]},
-    ]]}
+    return {"inline_keyboard": [
+        [
+            {"text": "Откликнуться", "callback_data": data},
+            {"text": "Good", "callback_data": "fb:good:" + data[len("agree:"):]},
+            {"text": "Bad", "callback_data": "fb:bad:" + data[len("agree:"):]},
+        ],
+        [
+            {"text": "🚫 Блек", "callback_data": "black:" + data[len("agree:"):]},
+        ],
+    ]}
 
 
 def клавиатура_отклика(order, draft_id=None):
