@@ -1449,6 +1449,21 @@ async def ingest_card(req: Request):
         card['customer_activity'] = b['customer_activity']
     r = ING.ingest(card)
     if isinstance(r, dict) and r.get("new"):
+        import feed_quality
+        ok, reason = feed_quality.оценка(card)
+        if not ok:
+            try:
+                c = db()
+                with c.cursor() as cur:
+                    cur.execute(
+                        "UPDATE market_projects SET status='black', status_note=%s "
+                        "WHERE source=%s AND external_id=%s",
+                        ("quality: " + reason, card["source"], card["external_id"]))
+                c.commit()
+                c.close()
+            except Exception:
+                pass
+            return JSONResponse({"ok": True, "new": True, "published": False, "quality": reason})
         try:
             import tg_notify
             tg_notify.послать_сырую_карточку(card)
