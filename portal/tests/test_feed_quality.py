@@ -28,3 +28,13 @@ class FeedQualityTest(unittest.TestCase):
             ok, got = feed_quality.оценка(card)
             self.assertFalse(ok, card)
             self.assertEqual(got, reason)
+
+    def test_apps_and_marketplaces_are_rejected(self):
+        for title in (
+            "Установить по qr-коду 4 приложений",
+            "В Google Play для Кеша VPN",
+            "Комментарии на Авито",
+            "WB_Крем от черных точек",
+        ):
+            ok, reason = feed_quality.оценка({"title": title, "description": ""})
+            self.assertFalse(ok, (title, reason))
