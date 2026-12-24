@@ -14,9 +14,7 @@ class AgreeButtonTest(unittest.TestCase):
         button = kb["inline_keyboard"][0][0]
         self.assertEqual(button["text"], "Откликнуться")
         self.assertEqual(button["callback_data"], "agree:workzilla:22699999")
-        black = kb["inline_keyboard"][1][0]
-        self.assertEqual(black["text"], "🚫 Блек")
-        self.assertEqual(black["callback_data"], "black:workzilla:22699999")
+        self.assertNotIn("black:", [b["callback_data"] for row in kb["inline_keyboard"] for b in row])
 
     def test_callback_marks_agreement_for_owner(self):
         with patch.object(tg_bot, "согласиться_с_заказом", return_value=True) as mark:
